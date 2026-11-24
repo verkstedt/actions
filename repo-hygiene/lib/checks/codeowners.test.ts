@@ -72,6 +72,7 @@ describe('codeowners', () => {
       repo: 'r',
       pr: {
         number: 42,
+        node_id: 'PR_42',
         html_url: 'https://p/42',
         head: { ref: 'b', sha: 'prhead' },
       },

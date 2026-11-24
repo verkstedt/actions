@@ -1,3 +1,4 @@
+import { enableAutoMerge, planAutoMerge } from './auto-merge.ts';
 import { parseCodeowners } from './codeowners.ts';
 import { commitChange, getErrorMessage } from './github.ts';
 import { createLogger, formatFailureLog, formatFindingLog } from './log.ts';
@@ -68,9 +69,11 @@ const REVIEWER_PARAGRAPHS: Partial<Record<ReviewerSource, string>> = {
 function composePrBody(
   reviewerSource: ReviewerSource,
   describes: Array<string>,
+  autoMerge: boolean,
 ): string {
+  const mergeNote = autoMerge ? '' : ' Merge after approving.';
   const parts = [
-    `> [!NOTE]\n> 🤖 Opened automatically by [repo-hygiene action from verkstedt/actions](${WORKFLOW_LINK}). Merge after approving.`,
+    `> [!NOTE]\n> 🤖 Opened automatically by [repo-hygiene action from verkstedt/actions](${WORKFLOW_LINK}).${mergeNote}`,
   ];
   const paragraph = REVIEWER_PARAGRAPHS[reviewerSource];
   if (paragraph) {
@@ -97,7 +100,11 @@ interface PrPlan {
   describes: Array<string>;
   reviewers: { users: Array<string>; teams: Array<string> };
   reviewerHandles: Array<string>;
+  /** Whether to auto-merge, i.e. whether rulesets require a review. */
+  autoMerge: boolean;
   body: string;
+  /** `body` with the manual-merge note, for when auto-merge fails. */
+  manualMergeBody: string;
 }
 
 function collectSuggestedReviewers(
@@ -130,6 +137,14 @@ async function planPr(
     f.fix.describe,
     ...(f.fix.warnings ?? []).map((w) => `⚠️ ${w}`),
   ]);
+  let autoMerge = false;
+  try {
+    autoMerge = await planAutoMerge(snapshot);
+  } catch (e) {
+    snapshot.log.warning(
+      `could not check whether to auto-merge: ${getErrorMessage(e)}`,
+    );
+  }
   return {
     files: collectFinalFiles(fileFindings),
     langs: new Map(
@@ -138,7 +153,9 @@ async function planPr(
     describes,
     reviewers,
     reviewerHandles: formatReviewerHandles(snapshot.org, reviewers),
-    body: composePrBody(reviewerSource, describes),
+    autoMerge,
+    body: composePrBody(reviewerSource, describes, autoMerge),
+    manualMergeBody: composePrBody(reviewerSource, describes, false),
   };
 }
 
@@ -170,6 +187,7 @@ async function renderPrPreview(
     '',
     plan.reviewerHandles.map((r) => `- ${r}`).join('\n') || '- (none)',
     '',
+    ...(plan.autoMerge ? ['Auto-merge: would be enabled', ''] : []),
     '<details>',
     '<summary>Body and files</summary>',
     '',
@@ -282,6 +300,7 @@ interface FileFixesApplied {
   pr: GitHub.PullRequest | null;
   files: Record<string, string>;
   preview: string | null;
+  plan?: PrPlan;
   /** Set when opening the PR failed; logged once by `applyFileFixes`. */
   prError?: string;
 }
@@ -317,7 +336,7 @@ async function applyFileFixes(
         detail: describeReviewers(requested),
       };
     }
-    return { pr, files, preview: null };
+    return { pr, files, preview: null, plan };
   } catch (e) {
     const detail = getErrorMessage(e);
     snapshot.log.error(`could not open hygiene PR: ${detail}`);
@@ -365,6 +384,36 @@ async function applyActionFixes(
 }
 
 /**
+ * Turns on auto-merge for `pr`; when that fails, puts the manual-merge
+ * note back into its body.
+ */
+async function enablePlannedAutoMerge(
+  snapshot: RepoSnapshot,
+  pr: GitHub.PullRequest,
+  plan: PrPlan,
+): Promise<void> {
+  const { octokit, org, repo, log } = snapshot;
+  try {
+    await enableAutoMerge(snapshot, pr);
+    log.info(`enabled auto-merge on ${pr.html_url}`);
+  } catch (e) {
+    log.warning(`could not enable auto-merge: ${getErrorMessage(e)}`);
+    try {
+      await octokit.rest.pulls.update({
+        owner: org,
+        repo,
+        pull_number: pr.number,
+        body: plan.manualMergeBody,
+      });
+    } catch (updateError) {
+      log.warning(
+        `could not restore the manual-merge note: ${getErrorMessage(updateError)}`,
+      );
+    }
+  }
+}
+
+/**
  * Mark the file findings deferred when every one of them is
  * `onlyWithOthers`; returns the ones left to apply.
  */
@@ -399,7 +448,7 @@ export async function applyFixes(
     findings.filter(isPending).filter(hasFileFix),
     snapshot,
   );
-  const { pr, files, preview, prError } = await applyFileFixes(
+  const { pr, files, preview, prError, plan } = await applyFileFixes(
     fileFindings,
     findings,
     snapshot,
@@ -407,6 +456,10 @@ export async function applyFixes(
   );
 
   await applyActionFixes(findings, { snapshot, run, pr, files, prError });
+  // After the action fixes, which may allow auto-merge in the repo settings.
+  if (pr && plan?.autoMerge) {
+    await enablePlannedAutoMerge(snapshot, pr, plan);
+  }
 
   for (const finding of findings.filter(isPending)) {
     finding.outcome = { status: 'none' };
