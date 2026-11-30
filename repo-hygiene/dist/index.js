@@ -47911,6 +47911,19 @@ async function createLineComment(octokit, { org, repo, pr, path, lineNumbers, bo
         comments: [comment],
     });
 }
+/**
+ * Whether anyone but the PR’s author reviewed it. The author’s own
+ * reviews are comments it left, like the hygiene bot’s line comments.
+ */
+async function hasReviews(octokit, { org, repo, pr }) {
+    const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
+        owner: org,
+        repo,
+        pull_number: pr.number,
+        per_page: 100,
+    });
+    return reviews.some((review) => review.user?.login !== pr.user?.login);
+}
 /** The App must be installed on every org repo, or the audit is partial. */
 async function assertAppSeesAllRepos(octokit) {
     const inst = await octokit.request('GET /installation/repositories', {
@@ -48943,13 +48956,14 @@ function dropLoneOnlyWithOthers(fileFindings, snapshot) {
 }
 /**
  * A runner warning for a hygiene PR nobody was asked to review, so the
- * report lists it under Needs attention as well as Opened PRs.
+ * report lists it under Needs attention as well as under Opened PRs or
+ * Previously opened PRs.
  */
-function createUnreviewedPrFinding(pr, snapshot) {
+function createUnreviewedPrFinding(pr, { repoSlug, summary }) {
     return {
-        repo: `${snapshot.org}/${snapshot.repo}`,
+        repo: repoSlug,
         level: 'warning',
-        summary: 'new hygiene PR has no reviewer assigned',
+        summary,
         url: pr.html_url,
     };
 }
@@ -48964,7 +48978,10 @@ async function applyFixes(findings, snapshot, run) {
     const { pr, requested, files, preview, prError } = await applyFileFixes(fileFindings, findings, snapshot, run);
     await applyActionFixes(findings, { snapshot, run, pr, files, prError });
     if (pr && requested.length === 0) {
-        findings.push(createUnreviewedPrFinding(pr, snapshot));
+        findings.push(createUnreviewedPrFinding(pr, {
+            repoSlug: `${snapshot.org}/${snapshot.repo}`,
+            summary: 'new hygiene PR has no reviewer assigned',
+        }));
     }
     for (const finding of findings.filter(isPending)) {
         finding.outcome = { status: 'none' };
@@ -49170,17 +49187,21 @@ async function takeSnapshot(octokit, repoMeta, { org, log }) {
 
 
 
+
+
 /** Hygiene PRs from earlier runs still open on this very repo, not a fork. */
 function findExistingHygienePrs(openPrs, repoSlug) {
     return openPrs.filter((pr) => pr.user?.type === 'Bot' &&
         pr.head.ref.startsWith(BRANCH_PREFIX) &&
         pr.head.repo?.full_name.toLowerCase() === repoSlug.toLowerCase());
 }
-function createSkippedFinding(pr, org, repoSlug) {
-    const reviewers = [
+function listRequestedReviewers(pr, org) {
+    return [
         ...(pr.requested_reviewers ?? []).map((u) => `@${u.login}`),
         ...(pr.requested_teams ?? []).map((t) => `@${org}/${t.slug}`),
     ];
+}
+function createSkippedFinding(pr, org, repoSlug) {
     return {
         repo: repoSlug,
         level: 'info',
@@ -49189,9 +49210,43 @@ function createSkippedFinding(pr, org, repoSlug) {
         outcome: {
             status: 'skipped',
             url: pr.html_url,
-            detail: describeReviewers(reviewers),
+            detail: describeReviewers(listRequestedReviewers(pr, org)),
         },
     };
+}
+/**
+ * Whether nobody is asked to review the PR and nobody has. Reviewers
+ * drop off the requested ones once they review, hence the second
+ * lookup. When reviews cannot be listed, assumes the PR is reviewed,
+ * so a lookup failure does not raise a false alarm.
+ */
+async function isReviewerless(octokit, { org, repo, pr, log, }) {
+    if (listRequestedReviewers(pr, org).length > 0) {
+        return false;
+    }
+    try {
+        return !(await hasReviews(octokit, { org, repo, pr }));
+    }
+    catch (e) {
+        log.warning(`could not list reviews of ${pr.html_url}: ${getErrorMessage(e)}`);
+        return false;
+    }
+}
+const DAY_MS = 24 * 60 * 60 * 1000;
+const relativeTimeFormat = new Intl.RelativeTimeFormat('en', {
+    numeric: 'auto',
+});
+/**
+ * `opened today`, `opened yesterday` or `opened 12 days ago`; `null`
+ * when the PR has no valid creation time.
+ */
+function describeAge(pr) {
+    const created = Date.parse(pr.created_at ?? '');
+    if (Number.isNaN(created)) {
+        return null;
+    }
+    const days = Math.floor((Date.now() - created) / DAY_MS);
+    return `opened ${relativeTimeFormat.format(-days, 'day')}`;
 }
 /**
  * Whether applying the fixes opens a hygiene PR (or renders one in a
@@ -49214,7 +49269,22 @@ async function auditRepo(octokit, repoMeta, { org, checks, log, ...run }) {
     for (const pr of existingPrs) {
         log.info(`existing hygiene PR open (${pr.html_url})`);
     }
-    const skipped = existingPrs.map((pr) => createSkippedFinding(pr, org, repoSlug));
+    const skipped = [];
+    for (const pr of existingPrs) {
+        skipped.push(createSkippedFinding(pr, org, repoSlug));
+        const repo = repoMeta.name;
+        if (await isReviewerless(octokit, { org, repo, pr, log })) {
+            const unreviewed = createUnreviewedPrFinding(pr, {
+                repoSlug,
+                summary: ['hygiene PR still has no reviewer assigned', describeAge(pr)]
+                    .filter(Boolean)
+                    .join(', '),
+            });
+            unreviewed.outcome = { status: 'none' };
+            log.warning(formatFindingLog(unreviewed));
+            skipped.push(unreviewed);
+        }
+    }
     const toRun = existingPrs.length > 0 ? checks.filter((c) => !c.opensPr) : checks;
     const allFindings = await runChecks(toRun, snapshot);
     const hasHygienePr = existingPrs.length > 0 || willOpenPr(allFindings);
@@ -50008,19 +50078,10 @@ const dependabotConfig = {
  * empty list alone does not mean nobody was ever asked; see
  * `hasReviews`.
  */
-function isReviewerless(pr) {
+function dependabot_reviewers_isReviewerless(pr) {
     return (pr.user?.login === 'dependabot[bot]' &&
         (pr.requested_reviewers ?? []).length === 0 &&
         (pr.requested_teams ?? []).length === 0);
-}
-async function hasReviews(octokit, { org, repo, pr }) {
-    const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
-        owner: org,
-        repo,
-        pull_number: pr.number,
-        per_page: 100,
-    });
-    return reviews.length > 0;
 }
 /** Files a PR touches, including the old names of renamed files. */
 async function listPrFiles(octokit, { org, repo, pr }) {
@@ -50098,7 +50159,7 @@ async function checkPr(snapshot, pr, codeowners) {
 const dependabotReviewers = {
     name: 'dependabot-reviewers',
     run: async (snapshot) => {
-        const prs = (await snapshot.listOpenPrs()).filter(isReviewerless);
+        const prs = (await snapshot.listOpenPrs()).filter(dependabot_reviewers_isReviewerless);
         if (prs.length === 0) {
             return [];
         }

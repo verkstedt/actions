@@ -388,16 +388,17 @@ function dropLoneOnlyWithOthers(
 
 /**
  * A runner warning for a hygiene PR nobody was asked to review, so the
- * report lists it under Needs attention as well as Opened PRs.
+ * report lists it under Needs attention as well as under Opened PRs or
+ * Previously opened PRs.
  */
-function createUnreviewedPrFinding(
+export function createUnreviewedPrFinding(
   pr: GitHub.PullRequest,
-  snapshot: RepoSnapshot,
+  { repoSlug, summary }: { repoSlug: string; summary: string },
 ): Finding {
   return {
-    repo: `${snapshot.org}/${snapshot.repo}`,
+    repo: repoSlug,
     level: 'warning',
-    summary: 'new hygiene PR has no reviewer assigned',
+    summary,
     url: pr.html_url,
   };
 }
@@ -427,7 +428,12 @@ export async function applyFixes(
   await applyActionFixes(findings, { snapshot, run, pr, files, prError });
 
   if (pr && requested.length === 0) {
-    findings.push(createUnreviewedPrFinding(pr, snapshot));
+    findings.push(
+      createUnreviewedPrFinding(pr, {
+        repoSlug: `${snapshot.org}/${snapshot.repo}`,
+        summary: 'new hygiene PR has no reviewer assigned',
+      }),
+    );
   }
 
   for (const finding of findings.filter(isPending)) {

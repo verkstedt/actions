@@ -87,6 +87,8 @@ export namespace GitHub {
   export interface PullRequest {
     number: number;
     html_url: string;
+    /** ISO 8601 timestamp. */
+    created_at?: string;
     user?: User | null;
     head: {
       ref: string;
