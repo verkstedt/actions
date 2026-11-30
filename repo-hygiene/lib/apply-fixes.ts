@@ -280,6 +280,8 @@ async function runAction(
 
 interface FileFixesApplied {
   pr: GitHub.PullRequest | null;
+  /** Reviewers requested on `pr`; empty when no PR was opened. */
+  requested: Array<string>;
   files: Record<string, string>;
   preview: string | null;
   /** Set when opening the PR failed; logged once by `applyFileFixes`. */
@@ -293,7 +295,7 @@ async function applyFileFixes(
   run: RunOptions,
 ): Promise<FileFixesApplied> {
   if (fileFindings.length === 0) {
-    return { pr: null, files: {}, preview: null };
+    return { pr: null, requested: [], files: {}, preview: null };
   }
 
   const plan = await planPr(fileFindings, findings, snapshot);
@@ -305,7 +307,7 @@ async function applyFileFixes(
     for (const f of fileFindings) {
       f.outcome = { status: 'would-fix', detail: f.fix.describe };
     }
-    return { pr: null, files, preview };
+    return { pr: null, requested: [], files, preview };
   }
 
   try {
@@ -317,14 +319,14 @@ async function applyFileFixes(
         detail: describeReviewers(requested),
       };
     }
-    return { pr, files, preview: null };
+    return { pr, requested, files, preview: null };
   } catch (e) {
     const detail = getErrorMessage(e);
     snapshot.log.error(`could not open hygiene PR: ${detail}`);
     for (const f of fileFindings) {
       f.outcome = { status: 'failed', detail };
     }
-    return { pr: null, files, preview: null, prError: detail };
+    return { pr: null, requested: [], files, preview: null, prError: detail };
   }
 }
 
@@ -385,6 +387,22 @@ function dropLoneOnlyWithOthers(
 }
 
 /**
+ * A runner warning for a hygiene PR nobody was asked to review, so the
+ * report lists it under Needs attention as well as Opened PRs.
+ */
+function createUnreviewedPrFinding(
+  pr: GitHub.PullRequest,
+  snapshot: RepoSnapshot,
+): Finding {
+  return {
+    repo: `${snapshot.org}/${snapshot.repo}`,
+    level: 'warning',
+    summary: 'new hygiene PR has no reviewer assigned',
+    url: pr.html_url,
+  };
+}
+
+/**
  * Give every finding an outcome: compose one PR from the file fixes
  * (or render it in a dry run), then run the action fixes, `afterPr`
  * ones with the PR. File fixes that are all `onlyWithOthers` are
@@ -399,7 +417,7 @@ export async function applyFixes(
     findings.filter(isPending).filter(hasFileFix),
     snapshot,
   );
-  const { pr, files, preview, prError } = await applyFileFixes(
+  const { pr, requested, files, preview, prError } = await applyFileFixes(
     fileFindings,
     findings,
     snapshot,
@@ -407,6 +425,10 @@ export async function applyFixes(
   );
 
   await applyActionFixes(findings, { snapshot, run, pr, files, prError });
+
+  if (pr && requested.length === 0) {
+    findings.push(createUnreviewedPrFinding(pr, snapshot));
+  }
 
   for (const finding of findings.filter(isPending)) {
     finding.outcome = { status: 'none' };
