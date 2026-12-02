@@ -85,6 +85,80 @@ describe('auditRepo', () => {
     ]);
   });
 
+  it('adds a warning for an open hygiene PR nobody was asked to review or reviewed', async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const reviewerless = (number: number, daysAgo?: number) => ({
+      ...hygienePr(`https://p/${number}`, 'org/r'),
+      number,
+      created_at:
+        daysAgo === undefined
+          ? undefined
+          : new Date(Date.now() - daysAgo * DAY_MS - 1000).toISOString(),
+      requested_reviewers: [],
+      requested_teams: [],
+    });
+    const bot = { login: 'hygiene[bot]' };
+    const octokit = fakeRepo({
+      openPrs: [
+        reviewerless(1, 12),
+        reviewerless(2, 12),
+        reviewerless(3, 1),
+        reviewerless(4, 12),
+        hygienePr('https://p/5', 'org/r'),
+        reviewerless(6, 0),
+        reviewerless(7),
+      ],
+      handlers: {
+        'pulls.listReviews': ({ pull_number: n }: { pull_number: number }) => {
+          if (n === 2) {
+            return [{ user: { login: 'carol' } }];
+          }
+          if (n === 3) {
+            return [{ user: bot }];
+          }
+          if (n === 4) {
+            throw createHttpError(500, 'kaboom');
+          }
+          return [];
+        },
+      },
+    });
+    const { findings } = await auditRepo(octokit, repoMeta, options([]));
+    assert.deepEqual(
+      findings
+        .filter((f) => f.level === 'warning')
+        .map(({ summary, url, outcome }) => ({ summary, url, outcome })),
+      [
+        {
+          summary:
+            'hygiene PR still has no reviewer assigned, opened 12 days ago',
+          url: 'https://p/1',
+          outcome: { status: 'none' },
+        },
+        {
+          summary:
+            'hygiene PR still has no reviewer assigned, opened yesterday',
+          url: 'https://p/3',
+          outcome: { status: 'none' },
+        },
+        {
+          summary: 'hygiene PR still has no reviewer assigned, opened today',
+          url: 'https://p/6',
+          outcome: { status: 'none' },
+        },
+        {
+          summary: 'hygiene PR still has no reviewer assigned',
+          url: 'https://p/7',
+          outcome: { status: 'none' },
+        },
+      ],
+    );
+    assert.equal(
+      findings.filter((f) => f.outcome?.status === 'skipped').length,
+      7,
+    );
+  });
+
   it('runs all checks and applies their fixes otherwise', async () => {
     const octokit = fakeRepo();
     const checks: Array<Check> = [

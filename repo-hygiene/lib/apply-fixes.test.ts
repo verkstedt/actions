@@ -130,6 +130,55 @@ describe('applyFixes', () => {
     );
   });
 
+  it('adds a warning when the PR has no reviewer assigned', async () => {
+    const octokit = fakeRepo({ contributors: [] });
+    const snapshot = await fakeSnapshot({ octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      run,
+    );
+    assert.deepEqual(
+      result.findings.map(({ level, summary, url, outcome }) => ({
+        level,
+        summary,
+        url,
+        outcome,
+      })),
+      [
+        {
+          level: 'info',
+          summary: 'something',
+          url: undefined,
+          outcome: {
+            status: 'fixed',
+            url: 'https://p/42',
+            detail: 'no reviewer assigned',
+          },
+        },
+        {
+          level: 'warning',
+          summary: 'new hygiene PR has no reviewer assigned',
+          url: 'https://p/42',
+          outcome: { status: 'none' },
+        },
+      ],
+    );
+  });
+
+  it('adds no warning when the PR has a reviewer', async () => {
+    const octokit = fakeRepo();
+    const snapshot = await fakeSnapshot({ octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      run,
+    );
+    assert.equal(result.findings.length, 1);
+  });
+
   it('lists warnings as separate bullets in the body', async () => {
     const octokit = fakeRepo();
     const snapshot = await fakeSnapshot({ octokit });
