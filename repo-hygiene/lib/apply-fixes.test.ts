@@ -100,6 +100,147 @@ describe('applyFixes', () => {
     assert.equal(result.preview, null);
   });
 
+  it('enables auto-merge and drops the merge note when rulesets require a review', async () => {
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => [
+          {
+            type: 'pull_request',
+            parameters: { required_approving_review_count: 1 },
+          },
+        ],
+      },
+    });
+    const snapshot = await fakeSnapshot({ octokit });
+    snapshot.workingCopy.attach('x', '1');
+    await applyFixes([finding({ fix: file('x', '1') })], snapshot, run);
+    const body = listCallsTo(octokit, 'pulls.create')[0].body;
+    assert.match(body, /Opened automatically/);
+    assert.doesNotMatch(body, /Merge after approving/);
+    const [mutation] = listCallsTo(octokit, 'graphql');
+    assert.match(mutation.query, /enablePullRequestAutoMerge/);
+    assert.match(mutation.query, /mergeMethod: MERGE/);
+    assert.equal(mutation.id, 'PR_42');
+  });
+
+  it('keeps the merge note and skips auto-merge when no review is required', async () => {
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => [
+          {
+            type: 'pull_request',
+            parameters: { required_approving_review_count: 0 },
+          },
+        ],
+      },
+    });
+    const snapshot = await fakeSnapshot({ octokit });
+    snapshot.workingCopy.attach('x', '1');
+    await applyFixes([finding({ fix: file('x', '1') })], snapshot, run);
+    assert.match(
+      listCallsTo(octokit, 'pulls.create')[0].body,
+      /Merge after approving/,
+    );
+    assert.equal(listCallsTo(octokit, 'graphql').length, 0);
+  });
+
+  it('warns, restores the merge note and keeps the PR fixed when enabling auto-merge fails', async () => {
+    const log = fakeLog();
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => [
+          {
+            type: 'pull_request',
+            parameters: { required_approving_review_count: 1 },
+          },
+        ],
+        'graphql': () => {
+          throw new Error('auto-merge not allowed');
+        },
+        'pulls.update': () => ({}),
+      },
+    });
+    const snapshot = await fakeSnapshot({ log, octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      run,
+    );
+    assert.equal(result.findings[0].outcome?.status, 'fixed');
+    assert.deepEqual(log.calls.warning, [
+      'could not enable auto-merge: auto-merge not allowed',
+    ]);
+    assert.doesNotMatch(
+      listCallsTo(octokit, 'pulls.create')[0].body,
+      /Merge after approving/,
+    );
+    const [update] = listCallsTo(octokit, 'pulls.update');
+    assert.equal(update.pull_number, 42);
+    assert.match(update.body, /Merge after approving/);
+  });
+
+  it('warns and keeps the merge note when checking the rulesets fails', async () => {
+    const log = fakeLog();
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => {
+          throw createHttpError(403);
+        },
+      },
+    });
+    const snapshot = await fakeSnapshot({ log, octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      run,
+    );
+    assert.equal(result.findings[0].outcome?.status, 'fixed');
+    assert.match(
+      listCallsTo(octokit, 'pulls.create')[0].body,
+      /Merge after approving/,
+    );
+    assert.equal(listCallsTo(octokit, 'graphql').length, 0);
+    assert.equal(log.calls.warning.length, 1);
+    assert.match(
+      log.calls.warning[0],
+      /^could not check whether to auto-merge: /,
+    );
+  });
+
+  it('warns when restoring the merge note fails too', async () => {
+    const log = fakeLog();
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => [
+          {
+            type: 'pull_request',
+            parameters: { required_approving_review_count: 1 },
+          },
+        ],
+        'graphql': () => {
+          throw new Error('auto-merge not allowed');
+        },
+        'pulls.update': () => {
+          throw new Error('forbidden');
+        },
+      },
+    });
+    const snapshot = await fakeSnapshot({ log, octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      run,
+    );
+    assert.equal(result.findings[0].outcome?.status, 'fixed');
+    assert.deepEqual(log.calls.warning, [
+      'could not enable auto-merge: auto-merge not allowed',
+      'could not restore the manual-merge note: forbidden',
+    ]);
+  });
+
   it('falls back to CODEOWNERS owners, then contributors, and says so in the body', async () => {
     const octokit = fakeRepo({
       files: { 'docs/CODEOWNERS': '/docs/ @writer\n' },
@@ -187,6 +328,31 @@ describe('applyFixes', () => {
       result.preview ?? '',
       /<\/blockquote>\n\n---\n\n\*\*\.github\/dependabot\.yaml\*\* \(create\):\n\n```yaml\nversion: 2\n\n```\n\n<\/details>\n$/,
     );
+  });
+
+  it('says in a dry run that auto-merge would be enabled', async () => {
+    const octokit = fakeRepo({
+      handlers: {
+        'repos.getBranchRules': () => [
+          {
+            type: 'pull_request',
+            parameters: { required_approving_review_count: 1 },
+          },
+        ],
+      },
+    });
+    const snapshot = await fakeSnapshot({ octokit });
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: file('x', '1') })],
+      snapshot,
+      { ...run, dryRun: true },
+    );
+    assert.match(
+      result.preview ?? '',
+      /\n\nAuto-merge: would be enabled\n\n<details>/,
+    );
+    assert.equal(listCallsTo(octokit, 'graphql').length, 0);
   });
 
   it('marks every file finding failed when the PR cannot be opened', async () => {
