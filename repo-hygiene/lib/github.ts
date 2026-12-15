@@ -149,6 +149,23 @@ export async function createLineComment(
   });
 }
 
+/**
+ * Whether anyone but the PR’s author reviewed it. The author’s own
+ * reviews are comments it left, like the hygiene bot’s line comments.
+ */
+export async function hasReviews(
+  octokit: Octokit,
+  { org, repo, pr }: { org: string; repo: string; pr: GitHub.PullRequest },
+): Promise<boolean> {
+  const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
+    owner: org,
+    repo,
+    pull_number: pr.number,
+    per_page: 100,
+  });
+  return reviews.some((review) => review.user?.login !== pr.user?.login);
+}
+
 /** The App must be installed on every org repo, or the audit is partial. */
 export async function assertAppSeesAllRepos(octokit: Octokit): Promise<void> {
   const inst = await octokit.request('GET /installation/repositories', {

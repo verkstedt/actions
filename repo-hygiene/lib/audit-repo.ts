@@ -1,9 +1,12 @@
 import {
   applyFixes,
   BRANCH_PREFIX,
+  createUnreviewedPrFinding,
   type Applied,
   type RunOptions,
 } from './apply-fixes.ts';
+import { getErrorMessage, hasReviews } from './github.ts';
+import { formatFindingLog } from './log.ts';
 import { describeReviewers } from './reviewers.ts';
 import { runChecks } from './run-checks.ts';
 import { takeSnapshot } from './snapshot.ts';
@@ -28,15 +31,21 @@ function findExistingHygienePrs(
   );
 }
 
+function listRequestedReviewers(
+  pr: GitHub.PullRequest,
+  org: string,
+): Array<string> {
+  return [
+    ...(pr.requested_reviewers ?? []).map((u) => `@${u.login}`),
+    ...(pr.requested_teams ?? []).map((t) => `@${org}/${t.slug}`),
+  ];
+}
+
 function createSkippedFinding(
   pr: GitHub.PullRequest,
   org: string,
   repoSlug: string,
 ): Finding {
-  const reviewers = [
-    ...(pr.requested_reviewers ?? []).map((u) => `@${u.login}`),
-    ...(pr.requested_teams ?? []).map((t) => `@${org}/${t.slug}`),
-  ];
   return {
     repo: repoSlug,
     level: 'info',
@@ -45,9 +54,61 @@ function createSkippedFinding(
     outcome: {
       status: 'skipped',
       url: pr.html_url,
-      detail: describeReviewers(reviewers),
+      detail: describeReviewers(listRequestedReviewers(pr, org)),
     },
   };
+}
+
+/**
+ * Whether nobody is asked to review the PR and nobody has. Reviewers
+ * drop off the requested ones once they review, hence the second
+ * lookup. When reviews cannot be listed, assumes the PR is reviewed,
+ * so a lookup failure does not raise a false alarm.
+ */
+async function isReviewerless(
+  octokit: Octokit,
+  {
+    org,
+    repo,
+    pr,
+    log,
+  }: {
+    org: string;
+    repo: string;
+    pr: GitHub.PullRequest;
+    log: Logger;
+  },
+): Promise<boolean> {
+  if (listRequestedReviewers(pr, org).length > 0) {
+    return false;
+  }
+  try {
+    return !(await hasReviews(octokit, { org, repo, pr }));
+  } catch (e) {
+    log.warning(
+      `could not list reviews of ${pr.html_url}: ${getErrorMessage(e)}`,
+    );
+    return false;
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const relativeTimeFormat = new Intl.RelativeTimeFormat('en', {
+  numeric: 'auto',
+});
+
+/**
+ * `opened today`, `opened yesterday` or `opened 12 days ago`; `null`
+ * when the PR has no valid creation time.
+ */
+function describeAge(pr: GitHub.PullRequest): string | null {
+  const created = Date.parse(pr.created_at ?? '');
+  if (Number.isNaN(created)) {
+    return null;
+  }
+  const days = Math.floor((Date.now() - created) / DAY_MS);
+  return `opened ${relativeTimeFormat.format(-days, 'day')}`;
 }
 
 /**
@@ -80,9 +141,22 @@ export async function auditRepo(
   for (const pr of existingPrs) {
     log.info(`existing hygiene PR open (${pr.html_url})`);
   }
-  const skipped = existingPrs.map((pr) =>
-    createSkippedFinding(pr, org, repoSlug),
-  );
+  const skipped: Array<Finding> = [];
+  for (const pr of existingPrs) {
+    skipped.push(createSkippedFinding(pr, org, repoSlug));
+    const repo = repoMeta.name;
+    if (await isReviewerless(octokit, { org, repo, pr, log })) {
+      const unreviewed = createUnreviewedPrFinding(pr, {
+        repoSlug,
+        summary: ['hygiene PR still has no reviewer assigned', describeAge(pr)]
+          .filter(Boolean)
+          .join(', '),
+      });
+      unreviewed.outcome = { status: 'none' };
+      log.warning(formatFindingLog(unreviewed));
+      skipped.push(unreviewed);
+    }
+  }
   const toRun =
     existingPrs.length > 0 ? checks.filter((c) => !c.opensPr) : checks;
 

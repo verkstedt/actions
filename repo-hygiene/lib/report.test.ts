@@ -355,6 +355,42 @@ describe('report', () => {
     );
     assert.doesNotMatch(summary, /Fixed/);
   });
+
+  it('lists a hygiene PR without reviewers under Opened PRs and Needs attention', () => {
+    const { summary } = report(
+      [
+        {
+          repo: 'org/lonely',
+          level: 'info',
+          summary: 'dependabot config missing',
+          fix: {
+            kind: 'file',
+            path: 'a',
+            content: '',
+            lang: '',
+            describe: 'a',
+          },
+          outcome: {
+            status: 'fixed',
+            url: 'https://p/pull/5',
+            detail: 'no reviewer assigned',
+          },
+        },
+        {
+          repo: 'org/lonely',
+          level: 'warning',
+          summary: 'new hygiene PR has no reviewer assigned',
+          url: 'https://p/pull/5',
+          outcome: { status: 'none' },
+        },
+      ],
+      options,
+    );
+    assert.match(
+      summary,
+      /\*⚠️ Needs attention:\*\n1\. \[lonely#5\]\(https:\/\/p\/pull\/5\) — new hygiene PR has no reviewer assigned\n\n\*🆕 Opened PRs:\*\n1\. \[lonely#5\]\(https:\/\/p\/pull\/5\) — no reviewer assigned\n/,
+    );
+  });
 });
 
 describe('hasFailures', () => {

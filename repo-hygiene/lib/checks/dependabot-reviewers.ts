@@ -11,7 +11,7 @@
  */
 
 import { collectCodeownersForFiles, parseCodeowners } from '../codeowners.ts';
-import { getErrorMessage } from '../github.ts';
+import { getErrorMessage, hasReviews } from '../github.ts';
 import {
   CODEOWNERS_PATHS,
   formatReviewerHandles,
@@ -38,19 +38,6 @@ function isReviewerless(pr: GitHub.PullRequest): boolean {
     (pr.requested_reviewers ?? []).length === 0 &&
     (pr.requested_teams ?? []).length === 0
   );
-}
-
-async function hasReviews(
-  octokit: Octokit,
-  { org, repo, pr }: { org: string; repo: string; pr: GitHub.PullRequest },
-): Promise<boolean> {
-  const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
-    owner: org,
-    repo,
-    pull_number: pr.number,
-    per_page: 100,
-  });
-  return reviews.length > 0;
 }
 
 /** Files a PR touches, including the old names of renamed files. */
