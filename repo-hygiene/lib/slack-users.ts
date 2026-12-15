@@ -41,10 +41,10 @@ const CODE_BLOCK_RE = /```[\s\S]*?```/;
 const INLINE_CODE_RE = /`[^`\n]*`/;
 /**
  * `@login` of a user, capturing the login — not an `@org/team` one, nor
- * the `@` of an e-mail address.
+ * the `@` of an e-mail address, whose local part may end in `.+-`.
  */
 const USER_HANDLE_RE = new RegExp(
-  String.raw`(?<!\w)@(${LOGIN_RE.source})(?![\w/-])`,
+  String.raw`(?<![\w.+-])@(${LOGIN_RE.source})(?![\w/-])`,
 );
 
 const HANDLE_OR_CODE_RE = new RegExp(

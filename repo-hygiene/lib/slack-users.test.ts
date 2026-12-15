@@ -73,6 +73,16 @@ describe('mapGitHubMentionsToSlack', () => {
     );
   });
 
+  it('leaves e-mail addresses whose local part ends in punctuation alone', () => {
+    assert.equal(
+      mapGitHubMentionsToSlack(
+        'build-@bob.test a.@bob.test a+@bob.test (@bob), @alice.',
+        ids,
+      ),
+      'build-@bob.test a.@bob.test a+@bob.test (<@U2>), <@U1>.',
+    );
+  });
+
   it('leaves handles anywhere inside inline code and code blocks alone', () => {
     assert.equal(
       mapGitHubMentionsToSlack(
