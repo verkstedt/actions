@@ -165,7 +165,29 @@ runs:
       run: |
         if [ 0 -lt "$( jq -r '( .dependencies + .devDependencies ) // {} | to_entries | length' package.json )" ]
         then
-          npm audit signatures
+          audit_log="$( mktemp -p "$RUNNER_TEMP" )"
+          audit_status=0
+          npm audit signatures 2>&1 | tee "$audit_log" || audit_status=$?
+          if [ "$audit_status" -ne 0 ]
+          then
+            # Some CDN edges of registry.npmjs.org currently serve a cached
+            # “OK” instead of attestations. Retry with registry.npmjs.com
+            # (same registry, cached separately). It’s less secure (npm
+            # gets signing keys from the registry, not Sigstore), so use
+            # it only as a fallback. Skip it for projects with a custom
+            # registry, as their packages aren’t on registry.npmjs.com.
+            # https://github.com/npm/cli/issues/10368
+            registry="$( npm config get registry )"
+            if
+              grep -qE "invalid json response body at https://registry\.npmjs\.org/-/npm/v1/attestations/.* reason: Unexpected token 'O', \"OK" "$audit_log" \
+              && [ "${registry%/}" = "https://registry.npmjs.org" ]
+            then
+              echo "::warning::npm audit signatures got an invalid response from registry.npmjs.org, retrying with registry.npmjs.com"
+              npm audit signatures --registry=https://registry.npmjs.com
+            else
+              exit "$audit_status"
+            fi
+          fi
         fi
 
     - name: Run prepare npm script
