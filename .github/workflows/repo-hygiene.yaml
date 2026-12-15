@@ -51,6 +51,17 @@ on:
         required: false
         type: boolean
         default: true
+      slack-user-ids:
+        description: >
+          GitHub login to Slack user ID mapping, so `@login` handles in
+          the Slack message become mentions. One per line: the login,
+          any amount of whitespace, the Slack user ID; `#` starts a
+          comment. See the `slack-user-ids` input of the
+          `repo-hygiene` action.
+          Typically passed from `vars.SLACK_USER_IDS`.
+        required: false
+        type: string
+        default: ''
     secrets:
       gh-auth-app-secret:
         description: >
@@ -93,6 +104,7 @@ jobs:
           org: ${{ inputs.org }}
           repos: ${{ inputs.repos }}
           dry-run: ${{ inputs.dry-run }}
+          slack-user-ids: ${{ inputs.slack-user-ids }}
 
       - name: Check Slack inputs
         if: always() && inputs.notify-slack && !inputs.dry-run

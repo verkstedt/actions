@@ -48026,7 +48026,62 @@ function log_createLogger(context, base) {
     return logger;
 }
 
+;// CONCATENATED MODULE: ./lib/slack-users.ts
+/** A GitHub login: alphanumerics and inner hyphens. */
+const LOGIN_RE = /[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/;
+/** A GitHub login, then whitespace, then a Slack user ID. */
+const LINE_RE = new RegExp(String.raw `^(?<login>${LOGIN_RE.source})\s+(?<id>[UW][A-Z0-9]+)$`);
+/**
+ * Parse a GitHub login → Slack user ID mapping, one per line: the login,
+ * any amount of whitespace, the ID. `#` starts a comment, on its own
+ * line or at the end of one; blank lines are skipped. Lines that do not
+ * parse are returned in `invalidLines`, so a typo costs one mention
+ * rather than the whole run.
+ */
+function parseSlackUserIds(text) {
+    const ids = new Map();
+    const invalidLines = [];
+    for (const rawLine of text.split('\n')) {
+        const line = rawLine.split('#', 1)[0].trim();
+        if (line === '') {
+            continue;
+        }
+        const { login, id } = LINE_RE.exec(line)?.groups ?? {};
+        if (login && id) {
+            ids.set(login.toLowerCase(), id);
+        }
+        else {
+            invalidLines.push(rawLine.trim());
+        }
+    }
+    return { ids, invalidLines };
+}
+const CODE_BLOCK_RE = /```[\s\S]*?```/;
+const INLINE_CODE_RE = /`[^`\n]*`/;
+/**
+ * `@login` of a user, capturing the login — not an `@org/team` one, nor
+ * the `@` of an e-mail address.
+ */
+const USER_HANDLE_RE = new RegExp(String.raw `(?<!\w)@(${LOGIN_RE.source})(?![\w/-])`);
+const HANDLE_OR_CODE_RE = new RegExp([CODE_BLOCK_RE, INLINE_CODE_RE, USER_HANDLE_RE]
+    .map((re) => re.source)
+    .join('|'), 'g');
+/**
+ * Replace `@login` handles with Slack mentions of the users in `ids`,
+ * outside of code, where Slack would show the mention’s markup.
+ */
+function mapGitHubMentionsToSlack(text, ids) {
+    if (!ids) {
+        return text;
+    }
+    return text.replace(HANDLE_OR_CODE_RE, (match, login) => {
+        const id = login && ids.get(login.toLowerCase());
+        return id ? `<@${id}>` : match;
+    });
+}
+
 ;// CONCATENATED MODULE: ./lib/report.ts
+
 
 /**
  * Slack renders the whole summary inside a single Block Kit `section`
@@ -48226,7 +48281,7 @@ function getFindingsNotifyData({ repo, check, level, summary, url, details, revi
     return { repo, check, level, summary, url, details, reviewers, outcome };
 }
 /** The action outputs and job summary for `findings`. */
-function report(findings, { repoCount, dryRun, previews, runUrl, serverUrl: serverUrlOption, }) {
+function report(findings, { repoCount, dryRun, previews, runUrl, serverUrl: serverUrlOption, slackUserIds, }) {
     const serverUrl = serverUrlOption == null || serverUrlOption === ''
         ? 'https://github.com'
         : serverUrlOption;
@@ -48254,7 +48309,7 @@ function report(findings, { repoCount, dryRun, previews, runUrl, serverUrl: serv
                 items: renderGroupItems(key, groups[key], {
                     details: key === 'failed',
                     link: { markup: 'slack', serverUrl },
-                }),
+                }).map((item) => mapGitHubMentionsToSlack(item, slackUserIds)),
             },
         ])),
         fillOrder: SLACK_GROUP_ORDER.map((key) => ({
@@ -50276,6 +50331,7 @@ async function runAudit(octokit, { org, dryRun, repos: reposInput, runId, runAtt
 
 
 
+
 /** Logs through the workflow commands GitHub Actions renders. */
 const actionsLog = (entry) => {
     // eslint-disable-next-line import-x/namespace -- TypeScript ensures every `LogLevel` is a `core` export.
@@ -50289,6 +50345,7 @@ function readInputs() {
         org: getInput('org') || context.repo.owner,
         dryRun: getBooleanInput('dry-run'),
         repos: getInput('repos'),
+        slackUserIds: getInput('slack-user-ids'),
         runId: context.runId,
         runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) || 1,
     };
@@ -50296,6 +50353,10 @@ function readInputs() {
 async function main() {
     const inputs = readInputs();
     const octokit = getOctokit(inputs.token);
+    const { ids: slackUserIds, invalidLines } = parseSlackUserIds(inputs.slackUserIds);
+    for (const line of invalidLines) {
+        warning(`Ignoring malformed \`slack-user-ids\` line: ${line}`);
+    }
     if (inputs.dryRun) {
         await summary_summary.addRaw(DRY_RUN_NOTE).write();
     }
@@ -50318,7 +50379,12 @@ async function main() {
         ].join('\n'))
             .write();
     }
-    await publish(findings, { repoCount, dryRun: inputs.dryRun, previews });
+    await publish(findings, {
+        repoCount,
+        dryRun: inputs.dryRun,
+        previews,
+        slackUserIds,
+    });
     if (hasFailures(findings)) {
         setFailed('Some repos failed; see the summary.');
     }

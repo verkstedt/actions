@@ -274,6 +274,20 @@ describe('report', () => {
     assert.deepEqual(json[3].outcome, findings[3].outcome);
   });
 
+  it('mentions mapped Slack users in the Slack text only', () => {
+    const { outputs, summary } = report(findings, {
+      ...options,
+      slackUserIds: new Map([
+        ['alice', 'U1'],
+        ['carol', 'U3'],
+      ]),
+    });
+    assert.match(outputs.slack_text, / — reviewers: <@U1>, @org\/web\n/);
+    assert.match(outputs.slack_text, / — reviewer: <@U3>\n/);
+    assert.match(outputs.slack_text, / — requested @bob\n/);
+    assert.match(summary, / — reviewers: @alice, @org\/web\n/);
+  });
+
   it('does not notify when only previously opened PRs and warnings remain', () => {
     const { outputs, summary } = report([findings[1], findings[7]], options);
     assert.equal(outputs.should_notify, 'false');

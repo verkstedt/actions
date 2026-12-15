@@ -30,6 +30,16 @@ inputs:
       Dry–run. Don’t actually create PRs.
     required: false
     default: 'false'
+  slack-user-ids:
+    description: >
+      GitHub login to Slack user ID mapping, used to turn `@login`
+      handles in `slack_text` into Slack mentions. One per line: the
+      login, any amount of whitespace, the Slack user ID. `#` starts a
+      comment, on its own line or at the end of one. Logins match
+      case-insensitively; handles without an entry stay as they are.
+      Typically passed from `vars.SLACK_USER_IDS`.
+    required: false
+    default: ''
 
 outputs:
   results_json:

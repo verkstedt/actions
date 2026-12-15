@@ -1,5 +1,6 @@
 import * as core from '@actions/core';
 
+import { mapGitHubMentionsToSlack, type SlackUserIds } from './slack-users.ts';
 import type { Finding, OutcomeStatus } from './types.ts';
 
 /**
@@ -136,6 +137,8 @@ export interface ReportOptions {
   runUrl?: string;
   /** Defaults to `https://github.com`. */
   serverUrl?: string;
+  /** Turns these users’ `@login` handles into mentions in the Slack text. */
+  slackUserIds?: SlackUserIds;
 }
 
 /** Report groups with their headings, in the order they are shown. */
@@ -324,6 +327,7 @@ export function report(
     previews,
     runUrl,
     serverUrl: serverUrlOption,
+    slackUserIds,
   }: ReportOptions,
 ): { outputs: Outputs; summary: string } {
   const serverUrl =
@@ -364,7 +368,7 @@ export function report(
           items: renderGroupItems(key, groups[key], {
             details: key === 'failed',
             link: { markup: 'slack', serverUrl },
-          }),
+          }).map((item) => mapGitHubMentionsToSlack(item, slackUserIds)),
         },
       ]),
     ) as Record<SlackGroupKey, { heading: string; items: Array<string> }>,

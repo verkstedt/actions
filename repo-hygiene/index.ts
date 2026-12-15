@@ -5,6 +5,7 @@ import { getErrorMessage } from './lib/github.ts';
 import { formatLogLine } from './lib/log.ts';
 import { hasFailures, publish } from './lib/report.ts';
 import { runAudit } from './lib/run.ts';
+import { parseSlackUserIds } from './lib/slack-users.ts';
 import type { LogSink } from './lib/types.ts';
 
 /** Logs through the workflow commands GitHub Actions renders. */
@@ -23,6 +24,7 @@ function readInputs() {
     org: core.getInput('org') || context.repo.owner,
     dryRun: core.getBooleanInput('dry-run'),
     repos: core.getInput('repos'),
+    slackUserIds: core.getInput('slack-user-ids'),
     runId: context.runId,
     runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) || 1,
   };
@@ -31,6 +33,12 @@ function readInputs() {
 async function main(): Promise<void> {
   const inputs = readInputs();
   const octokit = actionsGithub.getOctokit(inputs.token);
+  const { ids: slackUserIds, invalidLines } = parseSlackUserIds(
+    inputs.slackUserIds,
+  );
+  for (const line of invalidLines) {
+    core.warning(`Ignoring malformed \`slack-user-ids\` line: ${line}`);
+  }
 
   if (inputs.dryRun) {
     await core.summary.addRaw(DRY_RUN_NOTE).write();
@@ -62,7 +70,12 @@ async function main(): Promise<void> {
       .write();
   }
 
-  await publish(findings, { repoCount, dryRun: inputs.dryRun, previews });
+  await publish(findings, {
+    repoCount,
+    dryRun: inputs.dryRun,
+    previews,
+    slackUserIds,
+  });
   if (hasFailures(findings)) {
     core.setFailed('Some repos failed; see the summary.');
   }
