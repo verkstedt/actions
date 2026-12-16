@@ -175,6 +175,7 @@ runs:
           npm--${{ steps.cache-keys.outputs.os }}--${{ steps.cache-keys.outputs.node }}--
 
     - name: Install dependencies
+      id: install
       # pnpm caches only the store, not node_modules — so a warm-cache run must STILL install to
       # materialise node_modules from the store (fast, no downloads). npm/yarn cache node_modules
       # directly, so they keep skipping install on a cache hit.
@@ -220,11 +221,8 @@ runs:
         fi
 
     - name: Run prepare npm script
-      # Only needed for npm/yarn, where install is skipped on a cache hit. `pnpm
-      # install` always runs (see above) and executes prepare/postinstall itself.
       if: >
-        steps.cache.outputs.cache-hit == 'true'
-        && steps.package-manager.outputs['package-manager'] != 'pnpm'
+        steps.install.outcome == 'skipped'
         && (
           contains(steps.scripts.outputs.scripts, ',prepare,')
           || contains(steps.scripts.outputs.scripts, ',postinstall,')
