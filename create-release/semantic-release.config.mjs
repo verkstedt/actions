@@ -1,14 +1,11 @@
-import assert from 'node:assert'
-import fs from 'node:fs'
+import assert from 'node:assert';
+import fs from 'node:fs';
 
 function unindent(text) {
-  const textTrimLines = text.replaceAll(/(^\n+|\n+$)/g, '')
-  const [indent] = textTrimLines.match(/^\s*/m)
-  return textTrimLines.replaceAll(new RegExp(`^${indent}`, 'gm'), '')
+  const textTrimLines = text.replaceAll(/(^\n+|\n+$)/g, '');
+  const [indent] = textTrimLines.match(/^\s*/m);
+  return textTrimLines.replaceAll(new RegExp(`^${indent}`, 'gm'), '');
 }
-
-const packageJsonMissing = !fs.existsSync('package.json')
-const versionTxtMissing = !fs.existsSync('version.txt')
 
 /**
  * @type {import('semantic-release').GlobalConfig}
@@ -57,6 +54,17 @@ const config = {
           then
             set -- "$@" -f previous_tag_name=$lastGitTag
           fi
+          # Pin the lineage the notes are read from.
+          # The tag does not exist yet at this point and without this it
+          # would fall back to the repository's default branch — which is
+          # wrong if tag is not there (i.e. hotfix).
+          # semantic-release resolves its own branch from GITHUB_REF too, and
+          # only gets here once that branch matched the release config, so
+          # GITHUB_REF_NAME is that same branch — and needs no templating.
+          if [ -n "$GITHUB_REF_NAME" ]
+          then
+            set -- "$@" -f target_commitish="$GITHUB_REF_NAME"
+          fi
           # Note: We need to include name of the release,
           # because it will not be added to CHANGELOG otherwise.
           # Sad side–effect of this is that it’s also included
@@ -71,31 +79,80 @@ const config = {
       },
     ],
 
-    // Update version.txt
-    ...(versionTxtMissing
-      ? []
-      : [
-          [
-            '@semantic-release/exec',
-            {
-              prepareCmd: unindent(`
-          echo "\${nextRelease.version}" > version.txt
-        `),
-            },
-          ],
-        ]),
+    // Update version in whichever of these files exist
+    ...Object.entries({
+      'version.txt': [
+        '@semantic-release/exec',
+        {
+          prepareCmd: unindent(`
+            echo "\${nextRelease.version}" > version.txt
+          `),
+        },
+      ],
 
-    // Update version package.json (do not publish to npm registry)
-    ...(packageJsonMissing
-      ? []
-      : [
-          [
-            '@semantic-release/npm',
-            {
-              npmPublish: false,
-            },
-          ],
-        ]),
+      'Cargo.toml': [
+        '@semantic-release/exec',
+        {
+          // `[package]` and/or `[workspace.package]`, plus Cargo.lock
+          // Function source ends up in a double–quoted shell string and is
+          // interpolated by semantic-release, so it must not contain `"`,
+          // `$` or backticks.
+          prepareCmd: [
+            'set -e\n',
+            'node -e "(',
+            async function bumpCargoVersion(version) {
+              const { readFile, writeFile } = await import('node:fs/promises');
+              const lines = (await readFile('Cargo.toml', 'utf8')).split('\n');
+              let section = null;
+              const updatedSections = new Set();
+              const newLines = lines.map((line) => {
+                const trimmedLine = line.trim();
+                if (trimmedLine.startsWith('[')) {
+                  section = trimmedLine.replace(/#.*/, '').trim();
+                }
+                const isPackageSection =
+                  section === '[package]' || section === '[workspace.package]';
+                if (
+                  isPackageSection &&
+                  !updatedSections.has(section) &&
+                  /^version\s*=\s*[\x22\x27]/.test(trimmedLine)
+                ) {
+                  updatedSections.add(section);
+                  return line.replace(
+                    /\x22[^\x22]*\x22|\x27[^\x27]*\x27/,
+                    JSON.stringify(version),
+                  );
+                }
+                return line;
+              });
+              if (updatedSections.size === 0) {
+                throw new Error(
+                  'Cargo.toml: no version found in [package] or [workspace.package]',
+                );
+              }
+              await writeFile('Cargo.toml', newLines.join('\n'));
+            }.toString(),
+            `)(process.argv[1])" "\${nextRelease.version}"\n`,
+            unindent(`
+              if [ -f Cargo.lock ]
+              then
+                cargo update --workspace --offline || cargo update --workspace
+              fi
+            `),
+          ].join(''),
+        },
+      ],
+
+      'package.json': [
+        '@semantic-release/npm',
+        {
+          // Do not publish to npm registry, just bump the version
+          npmPublish: false,
+        },
+      ],
+    })
+      .filter(([path]) => fs.existsSync(path))
+      .map(([, plugin]) => plugin),
 
     // Write release notes to CHANGELOG.md
     ['@semantic-release/changelog'],
@@ -150,6 +207,8 @@ const config = {
           'package-lock.json',
           'yarn.lock',
           'version.txt',
+          'Cargo.toml',
+          'Cargo.lock',
         ],
         message: unindent(`
           chore(release): \${nextRelease.version}
@@ -173,14 +232,14 @@ const config = {
       },
     ],
   ],
-}
+};
 
 // Require all plugins to be specified as arrays to make it easier to
 // extract them.
 assert.equal(
   config.plugins.filter((plugin) => !Array.isArray(plugin)).length,
   0,
-  "All semantic-release plugins MUST be specified as arrays, i.e. ['plugin-name'], instead of 'plugin-name'."
-)
+  "All semantic-release plugins MUST be specified as arrays, i.e. ['plugin-name'], instead of 'plugin-name'.",
+);
 
-export default config
+export default config;

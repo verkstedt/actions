@@ -14,8 +14,8 @@ on:
       repos:
         description: >
           List of repo names to process, without org prefix
-          (comma-, semicolon- or whitespace-separated).
-          Wildcards (`*`) are allowed.
+          (whitespace-separated).
+          picomatch globs (e.g. `*`, `{a,b}`) are allowed.
           Leave empty to process all repos in the org.
         required: false
         type: string
@@ -29,8 +29,8 @@ on:
       gh-auth-app-id:
         description: >
           ID of a dedicated GitHub App installed on ALL org repos with
-          read/write access to Contents, Pull requests, and read access
-          to Members.
+          read/write access to Contents, Pull requests, Workflows and
+          Administration, and read access to Members and Actions.
           Typically passed from `vars.GH_AUTH_APP_ID`.
         required: true
         type: string
@@ -51,6 +51,17 @@ on:
         required: false
         type: boolean
         default: true
+      slack-user-ids:
+        description: >
+          GitHub login to Slack user ID mapping, so `@login` handles in
+          the Slack message become mentions. One per line: the login,
+          any amount of whitespace, the Slack user ID; `#` starts a
+          comment. See the `slack-user-ids` input of the
+          `repo-hygiene` action.
+          Typically passed from `vars.SLACK_USER_IDS`.
+        required: false
+        type: string
+        default: ''
     secrets:
       gh-auth-app-secret:
         description: >
@@ -93,6 +104,7 @@ jobs:
           org: ${{ inputs.org }}
           repos: ${{ inputs.repos }}
           dry-run: ${{ inputs.dry-run }}
+          slack-user-ids: ${{ inputs.slack-user-ids }}
 
       - name: Check Slack inputs
         if: always() && inputs.notify-slack && !inputs.dry-run
@@ -131,3 +143,14 @@ jobs:
           slack-bot-token: ${{ secrets.slack-bot-token }}
           slack-channel-id: ${{ inputs.slack-channel-id }}
           text: '`repo-hygiene` run failed before summary — see workflow logs'
+
+      - name: Notify Slack (back to normal)
+        if: inputs.notify-slack && !inputs.dry-run && steps.audit.conclusion == 'success'
+        uses: verkstedt/actions/notify-status@v1
+        with:
+          status: success
+          slack-bot-token: ${{ secrets.slack-bot-token }}
+          slack-channel-id: ${{ inputs.slack-channel-id }}
+          text: '`repo-hygiene` is back to normal after previous failure'
+          only-after-failure: true
+          github-token: ${{ steps.app-token.outputs.token }}

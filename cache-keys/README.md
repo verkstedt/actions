@@ -9,7 +9,7 @@ Example usage:
 
 - name: Restore cache
   id: cache
-  uses: actions/cache/restore@v4
+  uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
   with:
     path: |
       ./some-directory/

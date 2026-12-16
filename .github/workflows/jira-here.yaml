@@ -2,14 +2,10 @@ name: 'Jira integration'
 
 # Move Jira issues when PRs are created, published or merged.
 #
-# Requires some secrets and/or vars!
-# See https://github.com/verkstedt/actions#jira
-#
-# This file has been created from
+# Based on
 # https://github.com/verkstedt/.github/blob/main/workflow-templates/jira.yaml
-#
-# IF YOU MODIFY IT IN ANY WAY, DESCRIBE IT IN THE COMMENT HERE
-# to make updating in the future easier.
+# with these modifications:
+# - Uses local reusable workflow (`./.github/workflows/jira.yaml`).
 
 on:
   pull_request_target:
@@ -24,5 +20,5 @@ on:
 jobs:
   jira:
     name: 'Move jira issues'
-    uses: verkstedt/actions/.github/workflows/jira.yaml@v1
+    uses: ./.github/workflows/jira.yaml
     secrets: inherit

@@ -1,5 +1,19 @@
 name: 'CI'
 
+# Usage:
+#
+# ci:
+#   name: 'CI'
+#   uses: verkstedt/actions/.github/workflows/ci.yaml@v1
+#   secrets: inherit
+#   permissions:
+#     actions: read
+#     checks: write
+#     contents: read
+#     packages: read
+#   with:
+#     working-directory: .
+
 on:
   workflow_call:
     inputs:
@@ -9,6 +23,16 @@ on:
         type: string
         required: false
         default: '.'
+      browsers:
+        description: >
+          Whitespace–separated list of Playwright browsers to install
+          before running unit tests (e.g. `chromium firefox`).
+
+          Leave at `auto` to detect them from the vitest config, or set
+          to an empty string to skip installing browsers altogether.
+        type: string
+        required: false
+        default: 'auto'
     secrets:
       env_vars:
         description: >
@@ -53,6 +77,7 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.event.pull_request.draft == false
     outputs:
       scripts: ${{ steps.setup.outputs.scripts }}
+      other-lint-scripts: ${{ steps.other-lint-scripts.outputs.scripts }}
     steps:
       - name: Set environment variables
         env:
@@ -75,14 +100,28 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
+      # lint:* scripts that don’t have a dedicated job, run by lint-other
+      - name: List other lint scripts
+        id: other-lint-scripts
+        env:
+          SCRIPTS: ${{ steps.setup.outputs.scripts }}
+        run: |
+          other_scripts=$(
+            echo "$SCRIPTS" \
+              | tr ',' '\n' \
+              | grep '^lint:' \
+              | grep -vxE 'lint:(js|ts|css|sh|missing-translations)' \
+              | tr '\n' ' ' \
+              || true
+          )
+          echo "scripts=$other_scripts" >> "$GITHUB_OUTPUT"
+
   lint-js:
     name: 'Lint JS'
     runs-on: ubuntu-latest
     if: contains(needs.initial-setup.outputs.scripts, ',lint:js,')
     needs:
       - initial-setup
-    env:
-      ESLINT_REPORT_JSON: '${{ inputs.working-directory }}/eslint_report.json'
     steps:
       - name: Set environment variables
         env:
@@ -105,14 +144,102 @@ jobs:
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       # Once https://github.com/actions/setup-node/issues/96 is
-      # implemented, next two steps can be replaced with just:
+      # implemented, this step can be replaced with just:
       #
       # - name: Lint JS
-      #   run: npm lint:js
+      #   run: npm run lint:js
 
       - name: Lint JS
-        id: lint
         working-directory: ${{ inputs.working-directory }}
+        env:
+          # ESLint formatter printing both human–readable output and
+          # GitHub workflow commands, which create annotations.
+          #
+          # Keep it compatible with ESLint 8 and newer: CommonJS
+          # (.cjs), no dependencies, and only the result fields present
+          # in all these versions.
+          ESLINT_FORMATTER_GITHUB: |
+            const path = require('node:path');
+
+            const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
+
+            function escapeData(s) {
+              return String(s)
+                .replace(/%/g, '%25')
+                .replace(/\r/g, '%0D')
+                .replace(/\n/g, '%0A');
+            }
+
+            function escapeProperty(s) {
+              return escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+            }
+
+            // Runner treats a line as a command when it starts with `::`
+            // (after trimming whitespace) or contains `##[` anywhere
+            function escapeReadable(s) {
+              return String(s)
+                .replace(/\r/g, '\\r')
+                .replace(/\n/g, '\\n')
+                .replace(/##\[/g, '##\\[');
+            }
+
+            function toPosition(n) {
+              return Number.isInteger(n) && n > 0 ? n : undefined;
+            }
+
+            /**
+             * Format ESLint results as human–readable lines, each followed
+             * by a GitHub `::error` or `::warning` workflow command.
+             *
+             * @param {import('eslint').ESLint.LintResult[]} results
+             * @returns {string}
+             */
+            module.exports = (results) => {
+              const lines = [];
+              let errors = 0;
+              let warnings = 0;
+              for (const { filePath, messages } of results) {
+                const file = path.relative(workspace, filePath);
+                for (const m of messages) {
+                  const level = m.fatal || m.severity === 2 ? 'error' : 'warning';
+                  if (level === 'error') {
+                    errors += 1;
+                  } else {
+                    warnings += 1;
+                  }
+                  // null for e.g. parsing errors, ignored files and
+                  // unused disable directives
+                  const rule = m.ruleId ?? '';
+                  const line = toPosition(m.line) ?? 1;
+                  const column = toPosition(m.column) ?? 1;
+                  const endLine = toPosition(m.endLine);
+                  const endColumn = toPosition(m.endColumn);
+                  lines.push(
+                    `./${escapeReadable(
+                      `${file}:${line}:${column}  ${level}  ${m.message}${rule ? `  ${rule}` : ''}`
+                    )}`
+                  );
+                  const properties = [
+                    `file=${escapeProperty(file)}`,
+                    `line=${line}`,
+                    `col=${column}`,
+                    endLine != null && `endLine=${endLine}`,
+                    endColumn != null && `endColumn=${endColumn}`,
+                    `title=${escapeProperty(rule ? `ESLint: ${rule}` : 'ESLint')}`,
+                  ].filter(Boolean);
+                  lines.push(
+                    `::${level} ${properties.join(',')}::${escapeData(m.message)}`
+                  );
+                }
+              }
+              if (errors + warnings > 0) {
+                lines.push(
+                  '',
+                  `${errors + warnings} problems (${errors} errors, ${warnings} warnings)`
+                );
+              }
+              return lines.join('\n');
+            };
         run: |
           set -- npm run lint:js
 
@@ -121,37 +248,15 @@ jobs:
           then
             if echo "$npm_script" | grep -qE '\<(eslint|next lint)\>([^;&|]*)($|"\$@")'
             then
-              set -- "$@" -- --format=json --output-file=${{ env.ESLINT_REPORT_JSON }}
+              formatter="$RUNNER_TEMP/eslint-formatter-github.cjs"
+              printf '%s\n' "$ESLINT_FORMATTER_GITHUB" > "$formatter"
+              set -- "$@" -- --format="$formatter"
             else
               echo "::warning::lint:js script seems to be using eslint in a way that doesn’t pass arguments to it. Please fix that. e.g. \`eslint .\` or \`sh -c 'eslint . \"\$@\" && echo OK' _\`"
             fi
           fi
 
-          set +e
           "$@"
-          exit_code=$?
-          set -e
-
-          if [ -s "${ESLINT_REPORT_JSON}" ]
-          then
-            echo "generated-eslint-report=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "generated-eslint-report=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          exit "$exit_code"
-
-      - name: Annotate
-        # Using always(), because we want this step to run even if (or
-        # rather: especially if) linting fails, so that lint errors are
-        # visible in the PR.
-        if: always() && steps.lint.outputs.generated-eslint-report == 'true'
-        uses: ataylorme/eslint-annotate-action@3.0.0
-        with:
-          report-json: ${{ env.ESLINT_REPORT_JSON }}
-          # Also report errors in files not changed in the PR,
-          # assuring there are no errors in the whole codebase
-          only-pr-files: false
 
   lint-ts:
     name: 'Lint TS'
@@ -324,8 +429,19 @@ jobs:
           output_file=$(mktemp)
           trap 'rm -f "$output_file"' EXIT
 
+          package='@verkstedt/check-licenses'
+          # In the check-licenses repo itself npx would resolve the
+          # package name to the local workspace, whose bin is never
+          # linked into its own node_modules/.bin — run the local
+          # package via a path instead. Bonus: it checks the code
+          # under test.
+          if [ "$( jq -r '.name' package.json )" = "$package" ]
+          then
+            package='.'
+          fi
+
           set +e
-          npx --yes @verkstedt/check-licenses \
+          npx --yes "$package" \
             --allow-licenses="$LICENSE_CHECK_ALLOW_LICENSES_GLOBAL" \
             --allow-licenses="$LICENSE_CHECK_ALLOW_LICENSES" \
             --allow-licenses-dev="$LICENSE_CHECK_ALLOW_LICENSES_DEV_GLOBAL" \
@@ -363,6 +479,22 @@ jobs:
           text: |
             ${{ steps.check.outputs.output }}
 
+      - name: Notify about violations being resolved
+        if: >
+          success()
+          && (
+            github.ref == 'refs/heads/main'
+            || github.ref == 'refs/heads/production'
+            || startsWith(github.ref, 'refs/tags/v')
+          )
+        uses: verkstedt/actions/notify-status@v1
+        with:
+          status: success
+          slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
+          slack-channel-id: ${{ vars.LICENSE_VIOLATIONS_SLACK_CHANNEL_ID }}
+          text: License violations resolved.
+          only-after-failure: this-job-only
+
   # We prefer to have lint script split into lint:*, but will use
   # generic lint if no lint:* scripts are found
   lint-fallback:
@@ -398,20 +530,13 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         run: npm run lint
 
-  test-unit:
-    name: 'Unit tests'
+  # Runs lint:* scripts that don’t have a dedicated job above
+  lint-other:
+    name: 'Lint other'
     runs-on: ubuntu-latest
-    if: >
-      '# Don’t skip if any of the needs (apart from initial-setup) are skipped'
-      && !cancelled()
-      && needs.initial-setup.result != 'skipped'
-      && ! contains(needs.*.result, 'failure')
-      && contains(needs.initial-setup.outputs.scripts, ',test:unit,')
+    if: needs.initial-setup.outputs.other-lint-scripts != ''
     needs:
       - initial-setup
-      - lint-js
-      - lint-ts
-      - lint-fallback
     steps:
       - name: Set environment variables
         env:
@@ -433,52 +558,114 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
-      - name: Check if we need to install browsers
+      - name: Lint other
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          OTHER_SCRIPTS: ${{ needs.initial-setup.outputs.other-lint-scripts }}
+        run: |
+          status=0
+          for script in $OTHER_SCRIPTS
+          do
+            echo "::group::npm run $script"
+            npm run "$script" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+  test-unit:
+    name: 'Unit tests'
+    runs-on: ubuntu-latest
+    if: >
+      '# Don’t skip if any of the needs (apart from initial-setup) are skipped'
+      && !cancelled()
+      && needs.initial-setup.result != 'skipped'
+      && ! contains(needs.*.result, 'failure')
+      && contains(needs.initial-setup.outputs.scripts, ',test:unit,')
+    needs:
+      - initial-setup
+      - lint-js
+      - lint-ts
+      - lint-fallback
+      - lint-other
+    steps:
+      - name: Set environment variables
+        env:
+          ENV_VARS: ${{ secrets.env_vars }}
+        run: |
+          echo "$ENV_VARS" >> "$GITHUB_ENV"
+
+      - name: GitHub App token
+        id: app-token
+        uses: verkstedt/actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.GH_AUTH_APP_ID }}
+          private-key: ${{ secrets.GH_AUTH_APP_SECRET }}
+
+      - name: Setup
+        uses: verkstedt/actions/setup@chore/pnpm-support
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          token: ${{ steps.app-token.outputs.token }}
+          github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
+
+      - name: Determine browsers to install
         id: browsers
-        uses: actions/github-script@v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INPUT_BROWSERS: ${{ inputs.browsers }}
         with:
           script: |
-            const { resolve } = await import('node:path');
-            const { existsSync, globSync } = await import('node:fs');
-            const fileName = globSync(resolve(
-              '${{ github.workspace }}',
-              '${{ inputs.working-directory }}',
-              './vitest.config.*',
-            )).at(0)
+            const input = process.env.INPUT_BROWSERS.trim();
+            if (input !== 'auto') {
+              core.setOutput('browsers', input);
+            } else {
+              const { resolve } = await import('node:path');
+              const { globSync } = await import('node:fs');
+              const fileName = globSync(resolve(
+                '${{ github.workspace }}',
+                '${{ inputs.working-directory }}',
+                './vitest.config.*',
+              )).at(0)
 
-            if (fileName) {
-              let vitestConfig;
-              // We don’t know if vitest config is CJS or ESM. Try both.
-              try {
-                vitestConfig = await import(fileName);
-              } catch {
-                vitestConfig = require(fileName);
+              if (fileName) {
+                let vitestConfig;
+                // We don’t know if vitest config is CJS or ESM. Try both.
+                try {
+                  vitestConfig = await import(fileName);
+                } catch {
+                  vitestConfig = require(fileName);
+                }
+                vitestConfig = vitestConfig?.default || vitestConfig;
+                const browsers = new Set(
+                  vitestConfig.test?.projects
+                    ?.filter(proj => proj.test?.browser?.enabled)
+                    .filter(proj => {
+                      const provider = proj.test?.browser?.provider;
+                      return (
+                        provider == undefined
+                        || provider === 'playwright'
+                        || provider?.name === 'playwright'
+                      )
+                    })
+                    .flatMap(proj => proj.test?.browser?.instances ?? [{ browser: 'chromium' }])
+                    .filter(Boolean)
+                    .map(instance => instance?.browser)
+                );
+                console.log('Needed browsers:', browsers);
+                core.setOutput('browsers', Array.from(browsers).join(' '));
               }
-              vitestConfig = vitestConfig?.default || vitestConfig;
-              const browsers = new Set(
-                vitestConfig.test?.projects
-                  ?.filter(proj => proj.test?.browser?.enabled)
-                  .filter(proj => {
-                    const provider = proj.test?.browser?.provider;
-                    return (
-                      provider == undefined
-                      || provider === 'playwright'
-                      || provider?.name === 'playwright'
-                    )
-                  })
-                  .flatMap(proj => proj.test?.browser?.instances ?? [{ browser: 'chromium' }])
-                  .filter(Boolean)
-                  .map(instance => instance?.browser)
-              );
-              console.log('Needed browsers:', browsers);
-              core.setOutput('browsers', Array.from(browsers).join(' '));
             }
 
       - name: Install browsers (with system deps)
         if: steps.browsers.outputs.browsers != ''
         working-directory: ${{ inputs.working-directory }}
+        env:
+          BROWSERS: ${{ steps.browsers.outputs.browsers }}
         run: |
-          npx playwright install --with-deps ${{ steps.browsers.outputs.browsers }}
+          # Word splitting is intentional (it’s a list), globbing is not.
+          set -f
+          # shellcheck disable=SC2086 # intentional word splitting
+          npx playwright install --with-deps $BROWSERS
       - name: Test units
         working-directory: ${{ inputs.working-directory }}
         run: npm run test:unit
@@ -537,6 +724,7 @@ jobs:
       - lint-js
       - lint-ts
       - lint-fallback
+      - lint-other
     steps:
       - name: Set environment variables
         env:
@@ -580,6 +768,7 @@ jobs:
       - lint-sh
       - lint-missing-translations
       - lint-fallback
+      - lint-other
       # all testers:
       - test-unit
       - test-fallback
@@ -621,7 +810,7 @@ jobs:
 
       - name: Restore cache
         id: cache
-        uses: actions/cache/restore@v5.0.4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         # ⚠ Keep in sync with cache/save below
         with:
           path: |
@@ -640,7 +829,7 @@ jobs:
 
       - name: Save cache
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5.0.4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         # ⚠ Keep in sync with cache/restore above
         with:
           path: |
