@@ -70,6 +70,9 @@ scripts as paralel jobs:
 - `test` (if no `test:*` scripts present)
 - `build`
 
+It also checks licenses of dependencies with the
+[check-licenses](./check-licenses/README.md) action.
+
 > [!TIP]
 > If your repo has git submodules with private repos, you will need some [additional setup](#user-content-submodules).
 
