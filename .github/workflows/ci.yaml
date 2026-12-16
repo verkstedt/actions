@@ -387,7 +387,6 @@ jobs:
   check-licenses:
     name: 'Check licenses'
     runs-on: ubuntu-latest
-    if: vars.CHECK_LICENSES == 'true'
     needs:
       - initial-setup
     steps:
