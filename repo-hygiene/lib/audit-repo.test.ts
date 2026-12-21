@@ -252,6 +252,14 @@ describe('auditRepo', () => {
       );
       assert.deepEqual(summaries(findings), ['needs owners', 'add x']);
     });
+
+    it('are dropped when applyAllFixes opens a PR for a deferred fix', async () => {
+      const { findings } = await auditRepo(fakeRepo(), repoMeta, {
+        ...options([resolvable, writer(true)]),
+        applyAllFixes: true,
+      });
+      assert.deepEqual(summaries(findings), ['add x']);
+    });
   });
 
   it('lets checks that do not list paths run when the tree cannot be fetched', async () => {

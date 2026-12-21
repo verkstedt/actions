@@ -26,6 +26,13 @@ on:
         required: false
         type: boolean
         default: false
+      apply-all-fixes:
+        description: >
+          Open a PR also for fixes that by default wait for another fix
+          to open one.
+        required: false
+        type: boolean
+        default: false
       gh-auth-app-id:
         description: >
           ID of a dedicated GitHub App installed on ALL org repos with
@@ -104,6 +111,7 @@ jobs:
           org: ${{ inputs.org }}
           repos: ${{ inputs.repos }}
           dry-run: ${{ inputs.dry-run }}
+          apply-all-fixes: ${{ inputs.apply-all-fixes }}
           slack-user-ids: ${{ inputs.slack-user-ids }}
 
       - name: Check Slack inputs

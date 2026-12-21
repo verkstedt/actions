@@ -30,6 +30,11 @@ export interface RunOptions {
   dryRun: boolean;
   runId: number;
   runAttempt: number;
+  /**
+   * Open a PR for `onlyWithOthers` fixes even when nothing else needs
+   * one, instead of deferring them.
+   */
+  applyAllFixes?: boolean;
 }
 
 export interface Applied {
@@ -417,13 +422,15 @@ async function enablePlannedAutoMerge(
 
 /**
  * Mark the file findings deferred when every one of them is
- * `onlyWithOthers`; returns the ones left to apply.
+ * `onlyWithOthers`, unless `applyAllFixes` is set; returns the
+ * ones left to apply.
  */
 function dropLoneOnlyWithOthers(
   fileFindings: Array<FileFinding>,
   snapshot: RepoSnapshot,
+  { applyAllFixes = false }: RunOptions,
 ): Array<FileFinding> {
-  if (!fileFindings.every((f) => f.fix.onlyWithOthers)) {
+  if (applyAllFixes || !fileFindings.every((f) => f.fix.onlyWithOthers)) {
     return fileFindings;
   }
   for (const f of fileFindings) {
@@ -456,7 +463,8 @@ export function createUnreviewedPrFinding(
  * Give every finding an outcome: compose one PR from the file fixes
  * (or render it in a dry run), then run the action fixes, `afterPr`
  * ones with the PR. File fixes that are all `onlyWithOthers` are
- * deferred. Findings that already carry an outcome are left as they are.
+ * deferred, unless `run.applyAllFixes` is set. Findings that
+ * already carry an outcome are left as they are.
  */
 export async function applyFixes(
   findings: Array<Finding>,
@@ -466,6 +474,7 @@ export async function applyFixes(
   const fileFindings = dropLoneOnlyWithOthers(
     findings.filter(isPending).filter(hasFileFix),
     snapshot,
+    run,
   );
   const { pr, requested, files, preview, prError, plan } = await applyFileFixes(
     fileFindings,
