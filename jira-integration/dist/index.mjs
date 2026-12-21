@@ -29760,18 +29760,10 @@ const keywords = [
 ];
 
 /**
- * @param {string} prBody
- * @param {Array<PullRequestComment>} comments
+ * @param {string | null} prBody
  * @return {Array<IssueKey>}
  */
-function extractResolvedIssueKeys(prBody, comments) {
-  const text = [
-    prBody,
-    ...comments
-      .filter((comment) => !comment.isMinimized)
-      .map((comment) => comment.body),
-  ].join('\0');
-
+function extractResolvedIssueKeys(prBody) {
   const keywordsRegExp = `(?:${keywords.join('|')})\\s+`;
   // Warning:
   // It’s extremely important for this regexp to match only simple
@@ -29781,7 +29773,7 @@ function extractResolvedIssueKeys(prBody, comments) {
   const closesRegExp = `${keywordsRegExp}<?${urlRegExp}>?(?:\\s*,\\s*<?${urlRegExp}>?)*`;
 
   // Find all “Closes URL, URL…”
-  const matches = text.match(new RegExp(closesRegExp, 'gi')) ?? [];
+  const matches = (prBody ?? '').match(new RegExp(closesRegExp, 'gi')) ?? [];
 
   return [
     ...new Set(
@@ -30043,7 +30035,7 @@ async function main() {
       (comment) =>
         !comment.isMinimized && comment.body.includes(tipCommentMarker),
     );
-    const issueIds = extractResolvedIssueKeys(pr.body, comments);
+    const issueIds = extractResolvedIssueKeys(pr.body);
 
     if (!issueIds.length) {
       _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .info */ .pq('Could not find issue IDs');
