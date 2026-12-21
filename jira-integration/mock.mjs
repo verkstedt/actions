@@ -6,6 +6,10 @@ const inputs = JSON.parse(await readFile('./mock-inputs.json', 'utf8'));
 export const context = {
   eventName: 'pull_request',
   actor: 'DUMMY-USER',
+  repo: {
+    owner: 'DUMMY-REPO-OWNER',
+    repo: 'dumy-repository-name',
+  },
   payload: {
     action: 'opened',
     organization: {

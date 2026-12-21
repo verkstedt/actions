@@ -15,10 +15,6 @@ on:
       - reopened
       - ready_for_review
       - converted_to_draft
-  issue_comment:
-    types:
-      - created
-      - edited
 jobs:
   jira:
     runs-on: ubuntu-latest

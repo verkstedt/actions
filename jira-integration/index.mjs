@@ -13,7 +13,7 @@ const {
   context,
   context: { payload },
 } = github;
-const pr = payload.pull_request ?? payload.issue;
+const pr = payload.pull_request;
 
 const githubToken = core.getInput('github-token');
 const githubRequireKeywordPrefix =
@@ -86,8 +86,6 @@ const jiraAgileApiBaseUrl = new URL(
 const jiraAgileApi = createJiraClient(jiraAgileApiBaseUrl);
 
 const octokit = github.getOctokit(githubToken);
-const repoOwner = (payload.organization ?? payload.repository.owner).login;
-const issueNumber = (payload.pull_request ?? payload.issue).number;
 
 const tipCommentMarker = '<!-- JIRA_INTEGRATION_NAG -->';
 
@@ -207,18 +205,10 @@ async function getPullRequestComments() {
   const query = `
     query ($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
       repository(owner: $owner, name: $repo) {
-        issueOrPullRequest(number: $number) {
-          ... on Issue {
-            comments(first: 100, after: $cursor) {
-              nodes { id body isMinimized }
-              pageInfo { hasNextPage endCursor }
-            }
-          }
-          ... on PullRequest {
-            comments(first: 100, after: $cursor) {
-              nodes { id body isMinimized }
-              pageInfo { hasNextPage endCursor }
-            }
+        pullRequest(number: $number) {
+          comments(first: 100, after: $cursor) {
+            nodes { id body isMinimized }
+            pageInfo { hasNextPage endCursor }
           }
         }
       }
@@ -230,12 +220,12 @@ async function getPullRequestComments() {
   let hasNextPage = true;
   while (hasNextPage) {
     const result = await octokit.graphql(query, {
-      owner: repoOwner,
-      repo: payload.repository.name,
-      number: issueNumber,
+      owner: context.repo.owner,
+      repo: context.repo.repo,
+      number: pr.number,
       cursor,
     });
-    const page = result.repository.issueOrPullRequest.comments;
+    const page = result.repository.pullRequest.comments;
     comments.push(...page.nodes);
     hasNextPage = page.pageInfo.hasNextPage;
     cursor = page.pageInfo.endCursor;
@@ -290,9 +280,8 @@ async function postTipCommentLinkJiraIssue(tipComments) {
         const body = `${tipCommentMarker}\n> [!TIP]\n> Include “${keyword} <var>JIRA_ISSUE_URL</var>” in the PR body to associate it with an issue.`;
 
         await octokit.rest.issues.createComment({
+          ...context.repo,
           issue_number: pr.number,
-          owner: repoOwner,
-          repo: payload.repository.name,
           body,
         });
       }
