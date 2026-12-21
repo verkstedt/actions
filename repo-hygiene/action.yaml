@@ -30,6 +30,12 @@ inputs:
       Dry–run. Don’t actually create PRs.
     required: false
     default: 'false'
+  apply-all-fixes:
+    description: >
+      Open a PR also for fixes that by default wait for another fix
+      to open one.
+    required: false
+    default: 'false'
   slack-user-ids:
     description: >
       GitHub login to Slack user ID mapping, used to turn `@login`

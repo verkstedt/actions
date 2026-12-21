@@ -13,7 +13,7 @@ import type { LogSink } from './lib/types.ts';
 
 const HELP = `Audit the org’s repos the way the GitHub Action does, as a dry run.
 
-Usage: repo-hygiene --org <org> [--repos '<glob> [<glob>…]']
+Usage: repo-hygiene --org <org> [--repos '<glob> [<glob>…]'] [--apply-all-fixes]
 
 Nothing is created or requested. Prints the progress, then the job summary the action would write, pull requests it would open included.
 
@@ -24,6 +24,8 @@ Options:
       GitHub organisation to audit (required)
   --repos '<glob> [<glob>…]'
       Only repos matching these picomatch globs, whitespace-separated. Single-quote them to avoid shell expansion.
+  --apply-all-fixes
+      Include fixes that otherwise wait for another fix to open a pull request, even when nothing else would.
   -h, --help
       Show this help
 
@@ -32,9 +34,10 @@ Exit status is 1 when a repo could not be audited or a check failed.
 
 const { values } = parseArgs({
   options: {
-    org: { type: 'string' },
-    repos: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
+    'org': { type: 'string' },
+    'repos': { type: 'string' },
+    'apply-all-fixes': { type: 'boolean' },
+    'help': { type: 'boolean', short: 'h' },
   },
 });
 
@@ -89,6 +92,7 @@ try {
     repos: values.repos ?? '',
     runId: 0,
     runAttempt: 0,
+    applyAllFixes: values['apply-all-fixes'] ?? false,
     requireAppAccess: false,
     log,
   });

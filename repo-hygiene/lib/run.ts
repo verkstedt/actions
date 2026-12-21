@@ -18,7 +18,8 @@ export const allChecks: Array<Check> = [
   dependabotReviewers,
   dependabotConfig,
   codeowners,
-  // Fixes from these are applied only when another fix opens a PR
+  // Fixes from these are applied only when another fix opens a PR,
+  // unless `applyAllFixes` is set
   ciWorkflow,
 ];
 
@@ -37,6 +38,8 @@ export interface RunAuditOptions {
   repos: string;
   runId: number;
   runAttempt: number;
+  /** See `RunOptions.applyAllFixes`. */
+  applyAllFixes?: boolean;
   /** Fail unless the token is an App installation that sees every repo. */
   requireAppAccess: boolean;
   log: LogSink;
@@ -78,6 +81,7 @@ export async function runAudit(
     repos: reposInput,
     runId,
     runAttempt,
+    applyAllFixes = false,
     requireAppAccess,
     log,
     checks = allChecks,
@@ -110,6 +114,7 @@ export async function runAudit(
         dryRun,
         runId,
         runAttempt,
+        applyAllFixes,
         checks,
         log: repoLog,
       });

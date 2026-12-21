@@ -115,8 +115,13 @@ function describeAge(pr: GitHub.PullRequest): string | null {
  * Whether applying the fixes opens a hygiene PR (or renders one in a
  * dry run); mirrors `dropLoneOnlyWithOthers` in `applyFixes`.
  */
-function willOpenPr(findings: Array<Finding>): boolean {
-  return findings.some((f) => f.fix?.kind === 'file' && !f.fix.onlyWithOthers);
+function willOpenPr(
+  findings: Array<Finding>,
+  { applyAllFixes = false }: RunOptions,
+): boolean {
+  return findings.some(
+    (f) => f.fix?.kind === 'file' && (applyAllFixes || !f.fix.onlyWithOthers),
+  );
 }
 
 /**
@@ -161,7 +166,7 @@ export async function auditRepo(
     existingPrs.length > 0 ? checks.filter((c) => !c.opensPr) : checks;
 
   const allFindings = await runChecks(toRun, snapshot);
-  const hasHygienePr = existingPrs.length > 0 || willOpenPr(allFindings);
+  const hasHygienePr = existingPrs.length > 0 || willOpenPr(allFindings, run);
   const findings = hasHygienePr
     ? allFindings.filter((f) => !f.resolvedByHygienePr)
     : allFindings;

@@ -682,6 +682,21 @@ describe('applyFixes', () => {
     );
   });
 
+  it('applies lone onlyWithOthers file fixes with applyAllFixes', async () => {
+    const snapshot = await fakeSnapshot();
+    snapshot.workingCopy.attach('x', '1');
+    const result = await applyFixes(
+      [finding({ fix: { ...file('x', '1'), onlyWithOthers: true } })],
+      snapshot,
+      { ...run, applyAllFixes: true },
+    );
+    assert.equal(result.findings[0].outcome?.status, 'fixed');
+    assert.equal(
+      listCallsTo(snapshot.octokit as never, 'pulls.create').length,
+      1,
+    );
+  });
+
   it('applies onlyWithOthers file fixes alongside other file fixes', async () => {
     const snapshot = await fakeSnapshot();
     snapshot.workingCopy.attach('x', '1');

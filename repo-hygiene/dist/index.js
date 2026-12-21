@@ -49063,10 +49063,11 @@ async function enablePlannedAutoMerge(snapshot, pr, plan) {
 }
 /**
  * Mark the file findings deferred when every one of them is
- * `onlyWithOthers`; returns the ones left to apply.
+ * `onlyWithOthers`, unless `applyAllFixes` is set; returns the
+ * ones left to apply.
  */
-function dropLoneOnlyWithOthers(fileFindings, snapshot) {
-    if (!fileFindings.every((f) => f.fix.onlyWithOthers)) {
+function dropLoneOnlyWithOthers(fileFindings, snapshot, { applyAllFixes = false }) {
+    if (applyAllFixes || !fileFindings.every((f) => f.fix.onlyWithOthers)) {
         return fileFindings;
     }
     for (const f of fileFindings) {
@@ -49092,10 +49093,11 @@ function createUnreviewedPrFinding(pr, { repoSlug, summary }) {
  * Give every finding an outcome: compose one PR from the file fixes
  * (or render it in a dry run), then run the action fixes, `afterPr`
  * ones with the PR. File fixes that are all `onlyWithOthers` are
- * deferred. Findings that already carry an outcome are left as they are.
+ * deferred, unless `run.applyAllFixes` is set. Findings that
+ * already carry an outcome are left as they are.
  */
 async function applyFixes(findings, snapshot, run) {
-    const fileFindings = dropLoneOnlyWithOthers(findings.filter(isPending).filter(hasFileFix), snapshot);
+    const fileFindings = dropLoneOnlyWithOthers(findings.filter(isPending).filter(hasFileFix), snapshot, run);
     const { pr, requested, files, preview, prError, plan } = await applyFileFixes(fileFindings, findings, snapshot, run);
     await applyActionFixes(findings, { snapshot, run, pr, files, prError });
     // After the action fixes, which may allow auto-merge in the repo settings.
@@ -49377,8 +49379,8 @@ function describeAge(pr) {
  * Whether applying the fixes opens a hygiene PR (or renders one in a
  * dry run); mirrors `dropLoneOnlyWithOthers` in `applyFixes`.
  */
-function willOpenPr(findings) {
-    return findings.some((f) => f.fix?.kind === 'file' && !f.fix.onlyWithOthers);
+function willOpenPr(findings, { applyAllFixes = false }) {
+    return findings.some((f) => f.fix?.kind === 'file' && (applyAllFixes || !f.fix.onlyWithOthers));
 }
 /**
  * Audit one repo: snapshot it, skip PR-opening checks when a hygiene
@@ -49412,7 +49414,7 @@ async function auditRepo(octokit, repoMeta, { org, checks, log, ...run }) {
     }
     const toRun = existingPrs.length > 0 ? checks.filter((c) => !c.opensPr) : checks;
     const allFindings = await runChecks(toRun, snapshot);
-    const hasHygienePr = existingPrs.length > 0 || willOpenPr(allFindings);
+    const hasHygienePr = existingPrs.length > 0 || willOpenPr(allFindings, run);
     const findings = hasHygienePr
         ? allFindings.filter((f) => !f.resolvedByHygienePr)
         : allFindings;
@@ -50410,7 +50412,8 @@ const allChecks = [
     dependabotReviewers,
     dependabotConfig,
     codeowners,
-    // Fixes from these are applied only when another fix opens a PR
+    // Fixes from these are applied only when another fix opens a PR,
+    // unless `applyAllFixes` is set
     ciWorkflow,
 ];
 /** Only whitespace, so commas in brace globs like `{a,b}` survive. */
@@ -50432,7 +50435,7 @@ function createFailedRepoFinding(org, repoMeta, error) {
  * Audit every target repo of the org with the checks. A repo whose
  * audit throws becomes one error finding and the run carries on.
  */
-async function runAudit(octokit, { org, dryRun, repos: reposInput, runId, runAttempt, requireAppAccess, log, checks = allChecks, }) {
+async function runAudit(octokit, { org, dryRun, repos: reposInput, runId, runAttempt, applyAllFixes = false, requireAppAccess, log, checks = allChecks, }) {
     if (requireAppAccess) {
         await assertAppSeesAllRepos(octokit);
     }
@@ -50454,6 +50457,7 @@ async function runAudit(octokit, { org, dryRun, repos: reposInput, runId, runAtt
                 dryRun,
                 runId,
                 runAttempt,
+                applyAllFixes,
                 checks,
                 log: repoLog,
             });
@@ -50491,6 +50495,7 @@ function readInputs() {
         org: getInput('org') || context.repo.owner,
         dryRun: getBooleanInput('dry-run'),
         repos: getInput('repos'),
+        applyAllFixes: getBooleanInput('apply-all-fixes'),
         slackUserIds: getInput('slack-user-ids'),
         runId: context.runId,
         runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) || 1,
@@ -50512,6 +50517,7 @@ async function main() {
         repos: inputs.repos,
         runId: inputs.runId,
         runAttempt: inputs.runAttempt,
+        applyAllFixes: inputs.applyAllFixes,
         requireAppAccess: true,
         log: actionsLog,
     });
