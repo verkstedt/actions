@@ -1,0 +1,142 @@
+name: Check licenses
+description: >
+  Checks licenses of npm dependencies with @verkstedt/check-licenses
+  and notifies on Slack about violations on main and production
+  branches and version tags. Requires the code to be checked out and
+  dependencies installed. Run it in a dedicated job: the “violations
+  resolved” notification looks at the result of the whole job in the
+  previous run.
+
+inputs:
+  working-directory:
+    description: 'Directory with `package.json` and `node_modules`.'
+    required: false
+    default: '.'
+  allow-licenses:
+    description: 'Newline–separated list of allowed licenses.'
+    required: false
+    default: ''
+  allow-licenses-dev:
+    description: >
+      Newline–separated list of licenses additionally allowed for dev
+      dependencies.
+    required: false
+    default: ''
+  exclude-packages:
+    description: >
+      Newline–separated list of packages to skip. Allows `*` wildcard at
+      the end of the names.
+    required: false
+    default: ''
+  exclude-packages-dev:
+    description: >
+      Newline–separated list of dev dependencies to skip. Allows `*`
+      wildcard at the end of the names.
+    required: false
+    default: ''
+  clarifications:
+    description: 'Clarifications for packages with missing or invalid license metadata.'
+    required: false
+    default: ''
+  slack-bot-token:
+    description: >
+      Slack bot token, used to notify about violations on main and
+      production branches and version tags. Go to
+      https://api.slack.com/apps/, create a bot, go to “OAuth &
+      Permissions”. Add chat:write permission and grab a token.
+    required: false
+    default: ''
+  slack-channel-id:
+    description: >
+      Slack channel to notify about violations on main and production
+      branches and version tags.
+    required: false
+    default: ''
+  github-token:
+    description: >
+      Token used to look up the previous run when notifying about
+      violations being resolved. Required permissions: `actions: read`.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check licenses
+      id: check
+      working-directory: ${{ inputs.working-directory }}
+      shell: bash
+      env:
+        ALLOW_LICENSES: ${{ inputs.allow-licenses }}
+        ALLOW_LICENSES_DEV: ${{ inputs.allow-licenses-dev }}
+        EXCLUDE_PACKAGES: ${{ inputs.exclude-packages }}
+        EXCLUDE_PACKAGES_DEV: ${{ inputs.exclude-packages-dev }}
+        CLARIFICATIONS: ${{ inputs.clarifications }}
+      run: |
+        output_file=$(mktemp)
+        trap 'rm -f "$output_file"' EXIT
+
+        package='@verkstedt/check-licenses'
+        # In the check-licenses repo itself npx would resolve the
+        # package name to the local workspace, whose bin is never
+        # linked into its own node_modules/.bin — run the local
+        # package via a path instead. Bonus: it checks the code
+        # under test.
+        if [ "$( jq -r '.name' package.json )" = "$package" ]
+        then
+          package='.'
+        fi
+
+        set +e
+        npx --yes "$package" \
+          --allow-licenses="$ALLOW_LICENSES" \
+          --allow-licenses-dev="$ALLOW_LICENSES_DEV" \
+          --exclude-packages="$EXCLUDE_PACKAGES" \
+          --exclude-packages-dev="$EXCLUDE_PACKAGES_DEV" \
+          --clarifications="$CLARIFICATIONS" \
+          . 2>&1 | tee "$output_file"
+        exit_code=${PIPESTATUS[0]}
+        set -e
+
+        {
+          echo "output<<CHECK_LICENSES_EOF"
+          cat "$output_file"
+          echo
+          echo "CHECK_LICENSES_EOF"
+        } >> "$GITHUB_OUTPUT"
+
+        exit "$exit_code"
+
+    - name: Notify about violations
+      if: >
+        always()
+        && steps.check.outcome == 'failure'
+        && (
+          github.ref == 'refs/heads/main'
+          || github.ref == 'refs/heads/production'
+          || startsWith(github.ref, 'refs/tags/v')
+        )
+      uses: verkstedt/actions/notify-status@v1
+      with:
+        status: warning
+        slack-bot-token: ${{ inputs.slack-bot-token }}
+        slack-channel-id: ${{ inputs.slack-channel-id }}
+        text: |
+          ${{ steps.check.outputs.output }}
+
+    - name: Notify about violations being resolved
+      if: >
+        steps.check.outcome == 'success'
+        && (
+          github.ref == 'refs/heads/main'
+          || github.ref == 'refs/heads/production'
+          || startsWith(github.ref, 'refs/tags/v')
+        )
+      uses: verkstedt/actions/notify-status@v1
+      with:
+        status: success
+        slack-bot-token: ${{ inputs.slack-bot-token }}
+        slack-channel-id: ${{ inputs.slack-channel-id }}
+        github-token: ${{ inputs.github-token }}
+        text: License violations resolved.
+        only-after-failure: this-job-only
