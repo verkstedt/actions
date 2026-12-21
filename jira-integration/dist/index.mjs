@@ -29622,8 +29622,6 @@ const {
 const pr = payload.pull_request;
 
 const githubToken = _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .getInput */ .V4('github-token');
-const githubRequireKeywordPrefix =
-  _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .getInput */ .V4('github-require-keyword-prefix') !== 'false';
 
 const jiraDomainInput = _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .getInput */ .V4('jira-domain', { required: true });
 const jiraUser = _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .getInput */ .V4('jira-user', { required: true });
@@ -29774,9 +29772,7 @@ function extractResolvedIssueKeys(prBody, comments) {
       .map((comment) => comment.body),
   ].join('\0');
 
-  const keywordsRegExp = githubRequireKeywordPrefix
-    ? `(?:${keywords.join('|')})\\s+`
-    : '';
+  const keywordsRegExp = `(?:${keywords.join('|')})\\s+`;
   // Warning:
   // It’s extremely important for this regexp to match only simple
   // jira keys as extracted keys will be used in JQL queries.

@@ -16,8 +16,6 @@ const {
 const pr = payload.pull_request;
 
 const githubToken = core.getInput('github-token');
-const githubRequireKeywordPrefix =
-  core.getInput('github-require-keyword-prefix') !== 'false';
 
 const jiraDomainInput = core.getInput('jira-domain', { required: true });
 const jiraUser = core.getInput('jira-user', { required: true });
@@ -168,9 +166,7 @@ function extractResolvedIssueKeys(prBody, comments) {
       .map((comment) => comment.body),
   ].join('\0');
 
-  const keywordsRegExp = githubRequireKeywordPrefix
-    ? `(?:${keywords.join('|')})\\s+`
-    : '';
+  const keywordsRegExp = `(?:${keywords.join('|')})\\s+`;
   // Warning:
   // It’s extremely important for this regexp to match only simple
   // jira keys as extracted keys will be used in JQL queries.
