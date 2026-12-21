@@ -88,6 +88,12 @@ const octokit = github.getOctokit(githubToken);
 const tipCommentMarker = '<!-- JIRA_INTEGRATION_NAG -->';
 
 /**
+ * PR authors trusted to decide which Jira issues get moved. Anyone can
+ * open a PR on a public repository.
+ */
+const trustedAuthorAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+/**
  * GitHub data
  *
  * @typedef {object} PullRequestComment
@@ -424,6 +430,13 @@ async function transitionIssues(issueKeys, newStatusNames) {
 /* eslint complexity: ["error", 20] -- TODO Refactor */
 async function main() {
   try {
+    if (!trustedAuthorAssociations.has(pr.author_association)) {
+      core.info(
+        `Skipping: PR author ${pr.user.login} is ${pr.author_association}, not one of ${[...trustedAuthorAssociations].join(', ')}`,
+      );
+      return;
+    }
+
     const comments = await getPullRequestComments();
     const tipComments = comments.filter(
       (comment) =>

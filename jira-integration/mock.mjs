@@ -26,6 +26,8 @@ export const context = {
       title: 'Dummy PR Title',
       body: `Closes https://${inputs['jira-domain']}/browse/${inputs['test-issue-id']}`,
       html_url: 'https://dummy-pr-html.test/',
+      author_association: 'MEMBER',
+      user: { login: 'DUMMY-USER', type: 'User' },
     },
   },
 };
