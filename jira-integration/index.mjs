@@ -481,7 +481,7 @@ async function main() {
       } else {
         await transitionIssues(issueIds, jiraStatusPrReady.split('|'));
       }
-    } else if (pr.state === 'closed') {
+    } else if (pr.merged) {
       if (!jiraStatusPrMerged) {
         core.info(
           'No merged PR status name provided, skipping transitioning issues',
@@ -497,7 +497,7 @@ async function main() {
         type = 'draft';
       }
       core.info(
-        `Skipping transitioning the issues: pr.state=${pr.state}, ${type}`,
+        `Skipping transitioning the issues: pr.state=${pr.state}, pr.merged=${pr.merged}, ${type}`,
       );
     }
   } catch (error) {

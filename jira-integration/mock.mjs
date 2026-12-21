@@ -22,6 +22,7 @@ export const context = {
     pull_request: {
       state: 'open',
       draft: true,
+      merged: false,
       number: 42,
       title: 'Dummy PR Title',
       body: `Closes https://${inputs['jira-domain']}/browse/${inputs['test-issue-id']}`,
