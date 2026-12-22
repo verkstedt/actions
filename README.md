@@ -114,6 +114,18 @@ See [security.yaml](./.github/workflows/security.yaml) for details.
 
 - [🔍 Repositories using this workflow](https://github.com/search?q=-is:archived+path:.github/workflows/+%22verkstedt/actions/.github/workflows/security.yaml%22&type=code)
 
+### Vulnerabilities
+
+Meant to be run before publishing or deploying, and on a schedule.
+
+Fails if the repository has open Dependabot alerts or if [Grype] finds
+fixable vulnerabilities in the given Docker image.
+
+See [vulnerabilities.yaml](./.github/workflows/vulnerabilities.yaml) for
+setup and details.
+
+- [🔍 Repositories using this workflow](https://github.com/search?q=-is:archived+path:.github/workflows/+%22verkstedt/actions/.github/workflows/vulnerabilities.yaml%22&type=code)
+
 ### Chromatic
 
 Template:
@@ -279,6 +291,7 @@ You have two options:
 [jira]: https://www.atlassian.com/software/jira
 [checkov]: https://www.checkov.io/
 [dependency-review]: https://github.com/actions/dependency-review-action
+[grype]: https://github.com/anchore/grype
 [workflow-chromatic]: ./.github/workflows/chromatic.yaml
 [workflow-jira]: ./.github/workflows/jira.yaml
 [workflow-templates]: https://github.com/verkstedt/.github/tree/main/workflow-templates

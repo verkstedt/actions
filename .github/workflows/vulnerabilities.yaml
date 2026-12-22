@@ -1,0 +1,183 @@
+name: 'Vulnerabilities'
+
+# Fail if there are any known, unresolved vulnerabilities:
+#
+# - open Dependabot alerts,
+# - vulnerabilities found by Grype in a Docker image, if there is a fix.
+#
+# Meant to be run before publishing or deploying, and on a schedule.
+#
+# Dependabot alerts exist only for the default branch, no matter which
+# commit the workflow runs on. If that’s not the latest commit on the
+# default branch, you will see a warning.
+#
+# To accept a vulnerability, dismiss the Dependabot alert, or for Docker
+# images, add it to `ignore` in `.grype.yaml` in the root of your
+# repository. See https://oss.anchore.com/docs/guides/vulnerability/filter-results/
+#
+# Requires Dependabot alerts to be enabled in the repository.
+#
+# Usage, on schedule:
+#
+# ```yaml
+# on:
+#   schedule:
+#     - cron: '0 6 * * 1-5'
+#
+# jobs:
+#   vulnerabilities:
+#     name: 'Vulnerabilities'
+#     uses: verkstedt/actions/.github/workflows/vulnerabilities.yaml@v1
+#     permissions:
+#       contents: read
+#       packages: read
+#       vulnerability-alerts: read
+#     with:
+#       docker-image: ghcr.io/verkstedt/example:latest
+# ```
+#
+# Usage, before pushing an image. Each job runs on a separate machine, so
+# the image has to be passed as an artifact:
+#
+# ```yaml
+# jobs:
+#   build:
+#     runs-on: ubuntu-latest
+#     steps:
+#       # …
+#       - run: docker save --output image.tar example:latest
+#       - uses: actions/upload-artifact@…
+#         with:
+#           name: docker-image
+#           path: image.tar
+#
+#   vulnerabilities:
+#     name: 'Vulnerabilities'
+#     needs:
+#       - build
+#     uses: verkstedt/actions/.github/workflows/vulnerabilities.yaml@v1
+#     permissions:
+#       contents: read
+#       packages: read
+#       vulnerability-alerts: read
+#     with:
+#       docker-image: docker-archive:image.tar
+#       docker-image-artifact: docker-image
+# ```
+
+on:
+  workflow_call:
+    inputs:
+      docker-image:
+        description: >
+          Docker image to scan, or an empty string if there is none.
+        type: string
+        required: true
+      docker-image-artifact:
+        description: >
+          Name of an artifact from the same workflow run to download
+          before scanning. Use it to scan an image that has not been
+          pushed to a registry, with `docker-image` set to
+          `docker-archive:FILE_NAME`.
+        type: string
+        required: false
+        default: ''
+
+jobs:
+  dependabot-alerts:
+    name: 'Dependabot alerts'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      vulnerability-alerts: read
+    steps:
+      - name: Check if running on the latest commit of the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          # `github.event.repository` is not available on schedule
+          if [ -z "$DEFAULT_BRANCH" ]
+          then
+            DEFAULT_BRANCH="$( gh api -X GET "repos/$REPO" --jq .default_branch )"
+          fi
+
+          latest_sha="$( gh api -X GET "repos/$REPO/commits/$DEFAULT_BRANCH" --jq .sha )"
+          if [ "$latest_sha" != "$GITHUB_SHA" ]
+          then
+            printf "::warning::Dependabot alerts are for the latest commit on \`%s\` (%s), but this runs on %s. Results might not match.\n" \
+              "$DEFAULT_BRANCH" "$latest_sha" "$GITHUB_SHA"
+          fi
+
+      - name: Check for open Dependabot alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if
+            ! alerts="$(
+              gh api -X GET --paginate "repos/$REPO/dependabot/alerts" \
+                -f state=open \
+                -F per_page=100 \
+                --jq '
+                  .[]
+                  | "\(.security_vulnerability.severity): \(.dependency.package.name) in \(.dependency.manifest_path), \(.html_url)"
+                '
+            )"
+          then
+            printf "::error::Failed to fetch Dependabot alerts. Make sure they are enabled in the repository.\n"
+            exit 69 # EX_UNAVAILABLE
+          fi
+
+          if [ -n "$alerts" ]
+          then
+            count="$( printf '%s\n' "$alerts" | wc -l )"
+            printf '%s\n' "$alerts"
+            {
+              printf '## Open Dependabot alerts\n\n'
+              printf '%s\n' "$alerts" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            printf "::error::Open Dependabot alerts: %s. See job summary.\n" "$count"
+            exit 1
+          fi
+
+          printf "No open Dependabot alerts.\n"
+
+  docker-image:
+    name: 'Docker image'
+    runs-on: ubuntu-latest
+    if: inputs.docker-image != ''
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Needed for .grype.yaml
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download image
+        if: inputs.docker-image-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.docker-image-artifact }}
+
+      - name: Log in to GitHub Container Registry
+        if: startsWith(inputs.docker-image, 'ghcr.io/')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ inputs.docker-image }}
+          severity-cutoff: low
+          only-fixed: true
+          output-format: table
