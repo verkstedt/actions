@@ -70,8 +70,10 @@ scripts as paralel jobs:
 - `test` (if no `test:*` scripts present)
 - `build`
 
-It also checks licenses of dependencies with the
-[check-licenses](./check-licenses/README.md) action.
+Also includes:
+
+- [check-licenses](./check-licenses/README.md) action
+- [Security](#security) workflow
 
 > [!TIP]
 > If your repo has git submodules with private repos, you will need some [additional setup](#user-content-submodules).
@@ -97,6 +99,20 @@ have something like:
   "lint:css": "stylelint '**/*.css'"
 }
 ```
+
+### Security
+
+Meant for PRs. Already included in [CI](#ci).
+
+- Scans infrastructure files (Terraform, Dockerfile, Kubernetes, …) and
+  looks for committed secrets with [Checkov].
+- Checks if the PR adds dependencies with known vulnerabilities with
+  [dependency review][dependency-review] (in public repositories or when
+  GitHub Code Security is available).
+
+See [security.yaml](./.github/workflows/security.yaml) for details.
+
+- [🔍 Repositories using this workflow](https://github.com/search?q=-is:archived+path:.github/workflows/+%22verkstedt/actions/.github/workflows/security.yaml%22&type=code)
 
 ### Chromatic
 
@@ -261,6 +277,8 @@ You have two options:
 [storybook]: https://storybook.js.org/docs/get-started/install
 [chromatic]: https://www.chromatic.com/start
 [jira]: https://www.atlassian.com/software/jira
+[checkov]: https://www.checkov.io/
+[dependency-review]: https://github.com/actions/dependency-review-action
 [workflow-chromatic]: ./.github/workflows/chromatic.yaml
 [workflow-jira]: ./.github/workflows/jira.yaml
 [workflow-templates]: https://github.com/verkstedt/.github/tree/main/workflow-templates

@@ -430,6 +430,13 @@ jobs:
           slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
           slack-channel-id: ${{ vars.LICENSE_VIOLATIONS_SLACK_CHANNEL_ID }}
 
+  security:
+    name: 'Security'
+    if: github.ref == 'refs/heads/main' || github.event.pull_request.draft == false
+    uses: verkstedt/actions/.github/workflows/security.yaml@v1
+    permissions:
+      contents: read
+
   # We prefer to have lint script split into lint:*, but will use
   # generic lint if no lint:* scripts are found
   lint-fallback:

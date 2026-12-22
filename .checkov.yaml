@@ -1,0 +1,4 @@
+# Baseline includes false positives. To recreate it, run
+# `checkov -d . --create-baseline --baseline ''` (without `--baseline ''`,
+# findings already in the baseline are left out). REVIEW BEFORE COMMITTING.
+baseline: .checkov.baseline
