@@ -1,0 +1,37 @@
+{
+    "failed_checks": [
+        {
+            "file": "/jira-integration/dist/index.mjs",
+            "findings": [
+                {
+                    "resource": "03c4e5ee02feb5aaa3aa8d129f6cdbe25466611c",
+                    "check_ids": [
+                        "CKV_SECRET_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/ref-comment-in-commit/dist/index.mjs",
+            "findings": [
+                {
+                    "resource": "03c4e5ee02feb5aaa3aa8d129f6cdbe25466611c",
+                    "check_ids": [
+                        "CKV_SECRET_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/repo-hygiene/dist/index.js",
+            "findings": [
+                {
+                    "resource": "03c4e5ee02feb5aaa3aa8d129f6cdbe25466611c",
+                    "check_ids": [
+                        "CKV_SECRET_6"
+                    ]
+                }
+            ]
+        }
+    ]
+}
