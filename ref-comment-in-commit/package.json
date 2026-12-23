@@ -4,6 +4,6 @@
   "private": true,
   "main": "index.mjs",
   "scripts": {
-    "build": "ncc build index.mjs"
+    "build": "ncc build index.mjs --target es2024"
   }
 }
