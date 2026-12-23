@@ -8,7 +8,7 @@
     "repo-hygiene": "./cli.ts"
   },
   "scripts": {
-    "build": "ncc build index.ts -o dist",
+    "build": "ncc build index.ts -o dist --target es2024",
     "test": "node --test"
   },
   "devDependencies": {
