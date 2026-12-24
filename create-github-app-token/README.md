@@ -12,7 +12,6 @@ Example usage:
   with:
     app-id: ${{ vars.GH_AUTH_APP_ID }}
     private-key: ${{ secrets.GH_AUTH_APP_SECRET }}
-    permission-contents: read
 
 - name: Setup
   uses: verkstedt/actions/setup@v1
@@ -21,5 +20,14 @@ Example usage:
 ```
 
 The token covers every repository of the `owner` that the app is
-installed in. Without `permission-contents` it also has all of the app’s
-permissions, so set it to `read` if you only need to check out code.
+installed in, but by default it can only read their contents. To e.g.
+push and create pull requests, pass:
+
+```yaml
+permission-contents: write
+permission-pull-requests: write
+```
+
+If you need any other permissions, use
+[`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
+directly.

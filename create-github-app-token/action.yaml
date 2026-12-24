@@ -21,9 +21,13 @@ inputs:
     default: ${{ github.repository_owner }}
   permission-contents:
     description: >
-      Limit the generated token to this level of access to repository
-      contents (`read` or `write`), and no other permissions. If not
-      set, the token has all of the app’s permissions.
+      Access to repository contents (`read` or `write`).
+      Doesn’t affect the github.token fallback.
+    required: false
+    default: 'read'
+  permission-pull-requests:
+    description: >
+      Access to pull requests (`read` or `write`). None, if not set.
       Doesn’t affect the github.token fallback.
     required: false
     default: ''
@@ -60,6 +64,7 @@ runs:
         private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
         permission-contents: ${{ inputs.permission-contents }}
+        permission-pull-requests: ${{ inputs.permission-pull-requests }}
 
     - name: Set token output
       id: token
