@@ -6,6 +6,10 @@ const inputs = JSON.parse(await readFile('./mock-inputs.json', 'utf8'));
 export const context = {
   eventName: 'pull_request',
   actor: 'DUMMY-USER',
+  repo: {
+    owner: 'DUMMY-REPO-OWNER',
+    repo: 'dumy-repository-name',
+  },
   payload: {
     action: 'opened',
     organization: {
@@ -18,10 +22,13 @@ export const context = {
     pull_request: {
       state: 'open',
       draft: true,
+      merged: false,
       number: 42,
       title: 'Dummy PR Title',
       body: `Closes https://${inputs['jira-domain']}/browse/${inputs['test-issue-id']}`,
       html_url: 'https://dummy-pr-html.test/',
+      author_association: 'MEMBER',
+      user: { login: 'DUMMY-USER', type: 'User' },
     },
   },
 };
