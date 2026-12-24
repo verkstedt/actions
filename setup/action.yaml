@@ -24,9 +24,20 @@ inputs:
       Defaults to `github.token`.
       In most cases you SHOULD NOT pass this. You might need this if you
       need to push to a protected branch later and want to git check out
-      with a token that has permissions to do so.
+      with a token that has permissions to do so (requires
+      `persist-credentials`).
     required: false
     default: ${{ github.token }}
+  persist-credentials:
+    description: >
+      Whether to keep `token` in git configuration after the checkout,
+      so that later steps can e.g. `git push` or `git fetch`.
+
+      In most cases you SHOULD NOT enable this, because it lets install
+      scripts of any dependency, and anything else run later in the job,
+      read the token.
+    required: false
+    default: 'false'
   github-npm-registry-personal-access-token:
     description: >
       GitHub personal access token for npm registry authentication.
@@ -66,6 +77,7 @@ runs:
         lfs: ${{ inputs.lfs }}
         ref: ${{ github.event.pull_request.head.ref || github.ref }}
         token: ${{ inputs.token }}
+        persist-credentials: ${{ inputs.persist-credentials }}
         submodules: recursive
 
     - name: Setup Node.js
