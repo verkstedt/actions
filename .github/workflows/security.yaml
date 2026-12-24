@@ -1,0 +1,116 @@
+name: 'Security'
+
+# Look for security issues introduced by a PR.
+#
+# - Checkov: misconfigurations in infrastructure files (Terraform,
+#   Dockerfile, Kubernetes, …) and secrets committed to the repository.
+#   Scans the whole repository, not only files changed in the PR.
+# - Dependency review: vulnerable dependencies added in the PR.
+#
+# `ci.yaml` already includes this workflow. Call it directly only if
+# you don’t use that one.
+#
+# To adjust Checkov, e.g. exclude paths or checks, create
+# `.checkov.yaml` in the root of your repository. See
+# https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
+# To suppress a single finding, use a `checkov:skip=ID:reason` comment.
+# See https://www.checkov.io/2.Basics/Suppressing%20and%20Skipping%20Policies.html
+#
+# Usage:
+#
+# ```yaml
+# on:
+#   pull_request:
+#
+# jobs:
+#   security:
+#     name: 'Security'
+#     uses: verkstedt/actions/.github/workflows/security.yaml@v1
+#     permissions:
+#       contents: read
+# ```
+
+on:
+  workflow_call:
+
+jobs:
+  checkov:
+    name: 'Checkov'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkov
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
+        with:
+          framework: >-
+            ansible
+            arm
+            bicep
+            cloudformation
+            dockerfile
+            helm
+            kubernetes
+            kustomize
+            serverless
+            terraform
+            terraform_json
+            secrets
+          # By default only some of the file types are checked for secrets
+          enable_secrets_scan_all_files: true
+          output_format: cli
+          # Show only failed checks
+          quiet: true
+          # Do not print code, since it can contain secrets
+          compact: true
+
+  dependency-review:
+    name: 'Dependency review'
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    steps:
+      - name: Check for GitHub Code Security license
+        id: code-security
+        if: github.event.repository.private
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          # Compare a commit with itself, since only the status matters
+          if
+            error="$(
+              gh api -X GET --silent \
+                "repos/$REPO/dependency-graph/compare/$BASE_SHA...$BASE_SHA" \
+                2>&1
+            )"
+          then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif
+            printf '%s' "$error" | grep -q 'HTTP 403' \
+              && ! printf '%s' "$error" | grep -qi 'rate limit'
+          then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            printf "::notice::Skipping dependency review, because in private repositories it requires GitHub Code Security.\n"
+          else
+            printf '%s\n' "$error" >&2
+            printf "::error::Failed to check for GitHub Code Security license.\n"
+            exit 69 # EX_UNAVAILABLE
+          fi
+
+      - name: Dependency review
+        if: >
+          github.event.repository.private == false
+          || steps.code-security.outputs.available == 'true'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # Licenses are covered by the check-licenses action
+          license-check: false
