@@ -19,6 +19,14 @@ inputs:
       Owner for the generated token.
     required: false
     default: ${{ github.repository_owner }}
+  permission-contents:
+    description: >
+      Limit the generated token to this level of access to repository
+      contents (`read` or `write`), and no other permissions. If not
+      set, the token has all of the app’s permissions.
+      Doesn’t affect the github.token fallback.
+    required: false
+    default: ''
 
 outputs:
   token:
@@ -51,6 +59,7 @@ runs:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
+        permission-contents: ${{ inputs.permission-contents }}
 
     - name: Set token output
       id: token
