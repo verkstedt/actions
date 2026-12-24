@@ -18,3 +18,16 @@ Example usage:
   with:
     token: ${{ steps.app-token.outputs.token }}
 ```
+
+The token covers every repository of the `owner` that the app is
+installed in, but by default it can only read their contents. To e.g.
+push and create pull requests, pass:
+
+```yaml
+permission-contents: write
+permission-pull-requests: write
+```
+
+If you need any other permissions, use
+[`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
+directly.
