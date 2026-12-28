@@ -106,9 +106,7 @@ Meant for PRs. Already included in [CI](#ci).
 
 - Scans infrastructure files (Terraform, Dockerfile, Kubernetes, …) and
   looks for committed secrets with [Checkov].
-- Checks if the PR adds dependencies with known vulnerabilities with
-  [dependency review][dependency-review] (only in public repositories or
-  when GitHub Code Security is available).
+- Checks if the PR adds dependencies with known vulnerabilities.
 
 See [security.yaml](./.github/workflows/security.yaml) for details.
 
@@ -290,7 +288,6 @@ You have two options:
 [chromatic]: https://www.chromatic.com/start
 [jira]: https://www.atlassian.com/software/jira
 [checkov]: https://www.checkov.io/
-[dependency-review]: https://github.com/actions/dependency-review-action
 [grype]: https://github.com/anchore/grype
 [workflow-chromatic]: ./.github/workflows/chromatic.yaml
 [workflow-jira]: ./.github/workflows/jira.yaml
