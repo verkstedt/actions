@@ -87,6 +87,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -97,7 +98,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       # lint:* scripts that don’t have a dedicated job, run by lint-other
@@ -131,6 +132,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -140,7 +142,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       # Once https://github.com/actions/setup-node/issues/96 is
@@ -273,6 +275,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -282,7 +285,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint TS
@@ -304,6 +307,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -313,7 +317,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint CSS
@@ -336,6 +340,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -345,7 +350,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint shell scripts
@@ -368,6 +373,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -377,7 +383,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint Translations
@@ -398,6 +404,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -407,7 +414,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Check licenses
@@ -449,6 +456,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -458,7 +466,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint fallback
@@ -481,6 +489,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -490,7 +499,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Lint other
@@ -531,6 +540,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -540,7 +550,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Determine browsers to install
@@ -626,6 +636,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -635,7 +646,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Test end to end
@@ -669,6 +680,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -678,7 +690,7 @@ jobs:
         uses: verkstedt/actions/setup@v1
         with:
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Test fallback
@@ -724,6 +736,7 @@ jobs:
 
       - name: GitHub App token
         id: app-token
+        if: vars.GH_AUTH_APP_ID
         uses: verkstedt/actions/create-github-app-token@v1
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
@@ -734,7 +747,7 @@ jobs:
         with:
           lfs: true
           working-directory: ${{ inputs.working-directory }}
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           github-npm-registry-personal-access-token: ${{ secrets.GH_NPM_REGISTRY_PERSONAL_ACCESS_TOKEN }}
 
       - name: Calculate cache key parts
