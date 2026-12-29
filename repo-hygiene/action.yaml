@@ -10,7 +10,7 @@ inputs:
       org repos with READ AND WRITE access to Contents,
       Pull requests, Workflows and Administration, and READ access
       to Members.
-      Typically minted by `verkstedt/actions/create-github-app-token@v1`.
+      Typically minted by `actions/create-github-app-token`.
     required: true
   org:
     description: >

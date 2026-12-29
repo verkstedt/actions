@@ -19,6 +19,18 @@ inputs:
       Owner for the generated token.
     required: false
     default: ${{ github.repository_owner }}
+  permission-contents:
+    description: >
+      Access to repository contents (`read` or `write`).
+      Doesn’t affect the github.token fallback.
+    required: false
+    default: 'read'
+  permission-pull-requests:
+    description: >
+      Access to pull requests (`read` or `write`). None, if not set.
+      Doesn’t affect the github.token fallback.
+    required: false
+    default: ''
 
 outputs:
   token:
@@ -51,6 +63,8 @@ runs:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
+        permission-contents: ${{ inputs.permission-contents }}
+        permission-pull-requests: ${{ inputs.permission-pull-requests }}
 
     - name: Set token output
       id: token
