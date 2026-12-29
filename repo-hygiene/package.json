@@ -11,9 +11,11 @@
     "build": "ncc build index.ts -o dist",
     "test": "node --test"
   },
-  "devDependencies": {
-    "@types/picomatch": "^4.0.3",
+  "dependencies": {
     "picomatch": "^4.0.0",
     "yaml": "^2.8.0"
+  },
+  "devDependencies": {
+    "@types/picomatch": "^4.0.3"
   }
 }
