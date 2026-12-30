@@ -3,6 +3,8 @@ name: Jira integration
 on:
   workflow_call:
 
+cache-mode: none
+
 jobs:
   jira:
     name: 'Move jira issues'
