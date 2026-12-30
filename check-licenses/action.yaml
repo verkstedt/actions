@@ -116,7 +116,7 @@ runs:
           || github.ref == 'refs/heads/production'
           || startsWith(github.ref, 'refs/tags/v')
         )
-      uses: verkstedt/actions/notify-status@v1
+      uses: $/notify-status
       with:
         status: warning
         slack-bot-token: ${{ inputs.slack-bot-token }}
@@ -132,7 +132,7 @@ runs:
           || github.ref == 'refs/heads/production'
           || startsWith(github.ref, 'refs/tags/v')
         )
-      uses: verkstedt/actions/notify-status@v1
+      uses: $/notify-status
       with:
         status: success
         slack-bot-token: ${{ inputs.slack-bot-token }}

@@ -76,7 +76,7 @@ jobs:
 
       - name: Notify about failure on default branch
         if: inputs.status != 'success'
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: failure
           slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
@@ -84,7 +84,7 @@ jobs:
 
       - name: Notify about default branch being back to normal
         if: inputs.status == 'success'
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: success
           text: Back to normal after previous failure.

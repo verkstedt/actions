@@ -108,7 +108,7 @@ jobs:
 
       - name: Audit repos
         id: audit
-        uses: verkstedt/actions/repo-hygiene@v1
+        uses: $/repo-hygiene
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           org: ${{ inputs.org }}
@@ -139,7 +139,7 @@ jobs:
 
       - name: Notify Slack
         if: always() && inputs.notify-slack && !inputs.dry-run && steps.audit.outputs.should_notify == 'true'
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: ${{ steps.audit.outputs.slack_status || 'failure' }}
           slack-bot-token: ${{ secrets.slack-bot-token }}
@@ -148,7 +148,7 @@ jobs:
 
       - name: Notify Slack (audit step errored)
         if: always() && inputs.notify-slack && !inputs.dry-run && steps.audit.conclusion == 'failure' && steps.audit.outputs.should_notify != 'true'
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: failure
           slack-bot-token: ${{ secrets.slack-bot-token }}
@@ -157,7 +157,7 @@ jobs:
 
       - name: Notify Slack (back to normal)
         if: inputs.notify-slack && !inputs.dry-run && steps.audit.conclusion == 'success'
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: success
           slack-bot-token: ${{ secrets.slack-bot-token }}

@@ -24,6 +24,9 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    # Not `$/`, because this workflow can merge PRs on its own. If
+    # Dependabot updated an action it uses to a vulnerable version, that
+    # version would be used before anybody reviewed it.
     uses: verkstedt/actions/.github/workflows/dependabot-auto-merge.yaml@v1
     with:
       gh-auth-app-client-id: ${{ vars.DEPENDABOT_AUTO_MERGE_CLIENT_ID }}

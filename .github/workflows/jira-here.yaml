@@ -5,7 +5,7 @@ name: 'Jira integration'
 # Based on
 # https://github.com/verkstedt/.github/blob/main/workflow-templates/jira.yaml
 # with these modifications:
-# - Uses local reusable workflow (`./.github/workflows/jira.yaml`).
+# - Uses own reusable workflow (`$/.github/workflows/jira.yaml`).
 # - `cache-mode` added.
 
 on:
@@ -23,5 +23,5 @@ cache-mode: none
 jobs:
   jira:
     name: 'Move jira issues'
-    uses: ./.github/workflows/jira.yaml
+    uses: $/.github/workflows/jira.yaml
     secrets: inherit

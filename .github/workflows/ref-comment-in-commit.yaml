@@ -7,6 +7,8 @@ name: 'Ref Comment in Commit'
 #
 # IF YOU MODIFY IT IN ANY WAY, DESCRIBE IT IN THE COMMENT HERE
 # to make updating in the future easier.
+#
+# - Uses own action (`$/ref-comment-in-commit`)
 
 on:
   push:
@@ -17,6 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 'Ref Comment in Commit'
-        uses: 'verkstedt/actions/ref-comment-in-commit@v1'
+        uses: '$/ref-comment-in-commit'
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
