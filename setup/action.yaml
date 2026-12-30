@@ -206,8 +206,8 @@ runs:
       if: >
         steps.cache.outputs.cache-hit == 'true'
         && (
-          contains(needs.initial-setup.outputs.scripts, ',prepare,')
-          || contains(needs.initial-setup.outputs.scripts, ',postinstall,')
+          contains(steps.scripts.outputs.scripts, ',prepare,')
+          || contains(steps.scripts.outputs.scripts, ',postinstall,')
         )
       working-directory: ${{ inputs.working-directory }}
       shell: bash
