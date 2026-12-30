@@ -246,13 +246,13 @@ jobs:
 
       - name: 'GitHub Container Registry: Setup'
         if: startsWith(inputs.docker-image, 'ghcr.io/')
-        uses: verkstedt/actions/docker-setup-registry/github@v1
+        uses: $/docker-setup-registry/github
         with:
           github-token: ${{ github.token }}
 
       - name: 'Google Artifact Registry: Setup'
         if: inputs.google
-        uses: verkstedt/actions/docker-setup-registry/google@v1
+        uses: $/docker-setup-registry/google
         with:
           project: ${{ inputs.google-project }}
           registry-location: ${{ inputs.google-registry-location }}
@@ -262,7 +262,7 @@ jobs:
 
       - name: 'Amazon Elastic Container Registry: Setup'
         if: inputs.amazon
-        uses: verkstedt/actions/docker-setup-registry/amazon@v1
+        uses: $/docker-setup-registry/amazon
         with:
           aws-account-id: ${{ inputs.amazon-aws-account-id }}
           aws-region: ${{ inputs.amazon-aws-region }}

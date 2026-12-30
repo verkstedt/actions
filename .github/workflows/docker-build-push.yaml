@@ -190,7 +190,7 @@ jobs:
       - name: GitHub App token
         id: app-token
         if: vars.GH_AUTH_APP_ID
-        uses: verkstedt/actions/create-github-app-token@v1
+        uses: $/create-github-app-token
         with:
           app-id: ${{ vars.GH_AUTH_APP_ID }}
           private-key: ${{ secrets.GH_AUTH_APP_SECRET }}
@@ -204,7 +204,7 @@ jobs:
       - name: 'GitHub Container Registry: Setup'
         if: ${{ inputs.github == true }}
         id: github
-        uses: verkstedt/actions/docker-setup-registry/github@v1
+        uses: $/docker-setup-registry/github
         with:
           image-name: ${{ inputs.github-image-name }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -212,7 +212,7 @@ jobs:
       - name: 'Google Artifact Registry: Setup'
         if: ${{ inputs.google == true }}
         id: google
-        uses: verkstedt/actions/docker-setup-registry/google@v1
+        uses: $/docker-setup-registry/google
         with:
           project: ${{ inputs.google-project }}
           registry-location: ${{ inputs.google-registry-location }}
@@ -224,7 +224,7 @@ jobs:
       - name: 'Amazon Elastic Container Registry: Setup'
         if: ${{ inputs.amazon == true }}
         id: amazon
-        uses: verkstedt/actions/docker-setup-registry/amazon@v1
+        uses: $/docker-setup-registry/amazon
         with:
           aws-account-id: ${{ inputs.amazon-aws-account-id }}
           aws-region: ${{ inputs.amazon-aws-region }}
@@ -358,7 +358,7 @@ jobs:
           steps.config.outputs.new-version == 'true'
           && inputs.dry-run != true
           && inputs.slack-channel-id
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: success
           slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}

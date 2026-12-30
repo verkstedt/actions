@@ -255,7 +255,7 @@ jobs:
 
       - name: Notify
         if: inputs.dry-run != true && inputs.slack-channel-id
-        uses: verkstedt/actions/notify-status@v1
+        uses: $/notify-status
         with:
           status: success
           slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}

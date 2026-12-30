@@ -98,7 +98,7 @@ runs:
 
     - name: Calculate cache key parts
       id: cache-keys
-      uses: verkstedt/actions/cache-keys@v1
+      uses: $/cache-keys
       with:
         working-directory: ${{ inputs.working-directory }}
 

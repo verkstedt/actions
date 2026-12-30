@@ -6,7 +6,7 @@ name: 'CI'
 # https://github.com/verkstedt/.github/blob/main/workflow-templates/ci.yaml
 # with these modifications:
 # - Main branch is `v1`.
-# - Uses local reusable workflows (`./.github/workflows/…`), so changes
+# - Uses own reusable workflows (`$/.github/workflows/…`), so changes
 #   to them are exercised in the PR that makes them.
 # - `check-bundles` job added.
 
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   ci:
     name: 'CI'
-    uses: ./.github/workflows/ci.yaml
+    uses: $/.github/workflows/ci.yaml
     secrets: inherit
     permissions:
       actions: read
@@ -47,7 +47,7 @@ jobs:
       contents: read
     steps:
       - name: Setup
-        uses: verkstedt/actions/setup@v1
+        uses: $/setup
 
       - name: Build
         run: npm run build
@@ -68,7 +68,7 @@ jobs:
       - ci
       - check-bundles
     if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
-    uses: ./.github/workflows/notify-main-branch-failure.yaml
+    uses: $/.github/workflows/notify-main-branch-failure.yaml
     with:
       status: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
     permissions:
