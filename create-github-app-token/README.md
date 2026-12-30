@@ -18,13 +18,30 @@ Example usage:
     token: ${{ steps.app-token.outputs.token }}
 ```
 
-The token covers every repository of the `owner` that the app is
-installed in, but by default it can only read their contents. To e.g.
-push and create pull requests, pass:
+The generated token covers every repository of the `owner` that the app
+is installed in, but by default it can only read their contents.
+
+## Write access
+
+If you need write access to repository contents or pull requests, ask for
+it with `permission-*` inputs:
 
 ```yaml
-permission-contents: write
-permission-pull-requests: write
+- name: GitHub App token
+  id: app-token
+  uses: verkstedt/actions/create-github-app-token@v1
+  with:
+    app-id: ${{ vars.GH_AUTH_APP_ID }}
+    private-key: ${{ secrets.GH_AUTH_APP_SECRET }}
+    permission-contents: write
+    permission-pull-requests: write
+
+- name: Setup
+  uses: verkstedt/actions/setup@v1
+  with:
+    token: ${{ steps.app-token.outputs.token }}
+    # This will allow later steps to `git push`
+    persist-credentials: true
 ```
 
 If you need any other permissions, use
