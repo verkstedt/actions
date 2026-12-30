@@ -47,6 +47,8 @@ jobs:
 
       - name: Checkov
         uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
+        env:
+          CKV_IGNORE_HIDDEN_DIRECTORIES: 'false'
         with:
           framework: >-
             ansible
