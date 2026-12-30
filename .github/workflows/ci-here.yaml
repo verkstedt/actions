@@ -8,6 +8,7 @@ name: 'CI'
 # - Main branch is `v1`.
 # - Uses local reusable workflows (`./.github/workflows/…`), so changes
 #   to them are exercised in the PR that makes them.
+# - `check-bundles` job added.
 
 on:
   push:
@@ -37,10 +38,35 @@ jobs:
     with:
       working-directory: .
 
+  # Actions run from committed bundles, so without rebuilding them,
+  # changes in the source and updates of dependencies have no effect.
+  check-bundles:
+    name: 'Check bundles'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Setup
+        uses: verkstedt/actions/setup@v1
+
+      - name: Build
+        run: npm run build
+
+      - name: Check for changes
+        run: |
+          changes="$( git status --porcelain )"
+          if [ -n "$changes" ]
+          then
+            printf '%s\n' "$changes"
+            printf "::error::Committed bundles are out of date. Run \`npm ci\` and \`npm run build\`, and commit the changes.\n"
+            exit 1
+          fi
+
   notify-main-branch-failure:
     name: Notify about failure on main branch
     needs:
       - ci
+      - check-bundles
     if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
     uses: ./.github/workflows/notify-main-branch-failure.yaml
     with:
