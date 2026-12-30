@@ -15,29 +15,9 @@ name: 'Vulnerabilities'
 # images, add it to `ignore` in `.grype.yaml` in the root of your
 # repository. See https://oss.anchore.com/docs/guides/vulnerability/filter-results/
 #
-# Requires Dependabot alerts to be enabled in the repository.
+# ## Before pushing an image
 #
-# Usage, on schedule:
-#
-# ```yaml
-# on:
-#   schedule:
-#     - cron: '0 6 * * 1-5'
-#
-# jobs:
-#   vulnerabilities:
-#     name: 'Vulnerabilities'
-#     uses: verkstedt/actions/.github/workflows/vulnerabilities.yaml@v1
-#     permissions:
-#       contents: read
-#       packages: read
-#       vulnerability-alerts: read
-#     with:
-#       docker-image: ghcr.io/verkstedt/example:latest
-# ```
-#
-# Usage, before pushing an image. Each job runs on a separate machine, so
-# the image has to be passed as an artifact:
+# Pass the image as an artifact:
 #
 # ```yaml
 # jobs:
@@ -58,11 +38,49 @@ name: 'Vulnerabilities'
 #     uses: verkstedt/actions/.github/workflows/vulnerabilities.yaml@v1
 #     permissions:
 #       contents: read
-#       packages: read
 #       vulnerability-alerts: read
 #     with:
 #       docker-image: docker-archive:image.tar
 #       docker-image-artifact: docker-image
+# ```
+#
+# ## On schedule
+#
+# ```yaml
+# on:
+#   schedule:
+#     - cron: '0 6 * * 1-5'
+#
+# jobs:
+#   vulnerabilities:
+#     name: 'Vulnerabilities'
+#     uses: verkstedt/actions/.github/workflows/vulnerabilities.yaml@v1
+#     permissions:
+#       contents: read
+#       vulnerability-alerts: read
+#       # for GitHub:
+#       packages: read
+#       # for Google and Amazon:
+#       id-token: write
+#     with:
+#       # for GitHub:
+#       docker-image: ghcr.io/verkstedt/example:latest
+#
+#       # for Google:
+#       docker-image: europe-west3-docker.pkg.dev/example-project/example-repository/example:latest
+#       google: true
+#       google-project: example-project
+#       google-registry-location: europe-west3
+#       google-repository: example-repository
+#       google-workload-identity-provider: projects/…/providers/…
+#       google-service-account: …@example-project.iam.gserviceaccount.com
+#
+#       # for Amazon:
+#       docker-image: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/example:latest
+#       amazon: true
+#       amazon-aws-account-id: '123456789012'
+#       amazon-aws-region: eu-central-1
+#       amazon-role-to-assume: arn:aws:iam::123456789012:role/…
 # ```
 
 on:
@@ -81,6 +99,66 @@ on:
           `docker-archive:FILE_NAME`.
         type: string
         required: false
+        default: ''
+      google:
+        description: >
+          Authenticate to Google Artifact Registry before scanning.
+          Requires `id-token: write` permission.
+        type: boolean
+        default: false
+      google-project:
+        description: >
+          Google Artifact Registry Google Cloud project ID.
+          Required, if `google` is enabled.
+        type: string
+        default: ''
+      google-registry-location:
+        description: >
+          Google Artifact Registry location.
+          Required, if `google` is enabled.
+        type: string
+        default: ''
+      google-repository:
+        description: >
+          Google Artifact Registry repository name.
+          Required, if `google` is enabled.
+        type: string
+        default: ''
+      google-workload-identity-provider:
+        description: >
+          Google Artifact Registry Workload Identity Provider.
+          Required, if `google` is enabled.
+        type: string
+        default: ''
+      google-service-account:
+        description: >
+          Google Artifact Registry Service Account email.
+          Required, if `google` is enabled.
+        type: string
+        default: ''
+      amazon:
+        description: >
+          Authenticate to Amazon Elastic Container Registry before
+          scanning. Requires `id-token: write` permission.
+        type: boolean
+        default: false
+      amazon-aws-account-id:
+        description: >
+          Amazon Elastic Container Registry AWS account ID.
+          Required, if `amazon` is enabled.
+        type: string
+        default: ''
+      amazon-aws-region:
+        description: >
+          Amazon Elastic Container Registry AWS region.
+          Required, if `amazon` is enabled.
+        type: string
+        default: ''
+      amazon-role-to-assume:
+        description: >
+          Amazon Elastic Container Registry role to assume.
+          Required, if `amazon` is enabled.
+        type: string
         default: ''
 
 jobs:
@@ -150,9 +228,9 @@ jobs:
     name: 'Docker image'
     runs-on: ubuntu-latest
     if: inputs.docker-image != ''
-    permissions:
-      contents: read
-      packages: read
+    # No `permissions` here, so they are inherited from the calling job.
+    # `id-token: write` is needed only for some registries, and
+    # requesting it would break callers that don’t grant it.
     steps:
       # Needed for .grype.yaml
       - name: Checkout
@@ -166,13 +244,29 @@ jobs:
         with:
           name: ${{ inputs.docker-image-artifact }}
 
-      - name: Log in to GitHub Container Registry
+      - name: 'GitHub Container Registry: Setup'
         if: startsWith(inputs.docker-image, 'ghcr.io/')
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        uses: verkstedt/actions/docker-setup-registry/github@v1
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
+          github-token: ${{ github.token }}
+
+      - name: 'Google Artifact Registry: Setup'
+        if: inputs.google
+        uses: verkstedt/actions/docker-setup-registry/google@v1
+        with:
+          project: ${{ inputs.google-project }}
+          registry-location: ${{ inputs.google-registry-location }}
+          repository: ${{ inputs.google-repository }}
+          workload-identity-provider: ${{ inputs.google-workload-identity-provider }}
+          service-account: ${{ inputs.google-service-account }}
+
+      - name: 'Amazon Elastic Container Registry: Setup'
+        if: inputs.amazon
+        uses: verkstedt/actions/docker-setup-registry/amazon@v1
+        with:
+          aws-account-id: ${{ inputs.amazon-aws-account-id }}
+          aws-region: ${{ inputs.amazon-aws-region }}
+          role-to-assume: ${{ inputs.amazon-role-to-assume }}
 
       - name: Grype
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3

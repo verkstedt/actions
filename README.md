@@ -117,7 +117,9 @@ See [security.yaml](./.github/workflows/security.yaml) for details.
 Meant to be run before publishing or deploying, and on a schedule.
 
 Fails if the repository has open Dependabot alerts or if [Grype] finds
-fixable vulnerabilities in the given Docker image.
+fixable vulnerabilities in the given Docker image. The image can be in
+GitHub Container Registry, Google Artifact Registry or Amazon Elastic
+Container Registry, or passed as a workflow artifact.
 
 See [vulnerabilities.yaml](./.github/workflows/vulnerabilities.yaml) for
 setup and details.
