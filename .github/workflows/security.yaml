@@ -1,0 +1,201 @@
+name: 'Security'
+
+# Look for security issues introduced by a PR.
+#
+# - Checkov: misconfigurations in infrastructure files (Terraform,
+#   Dockerfile, Kubernetes, …) and secrets committed to the repository.
+#   Scans the whole repository, not only files changed in the PR.
+# - Dependency review: vulnerable dependencies added in the PR.
+#
+# `ci.yaml` already includes this workflow. Call it directly only if
+# you don’t use that one.
+#
+# To adjust Checkov, e.g. exclude paths or checks, create
+# `.checkov.yaml` in the root of your repository. See
+# https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
+# To suppress a single finding, use a `checkov:skip=ID:reason` comment.
+# See https://www.checkov.io/2.Basics/Suppressing%20and%20Skipping%20Policies.html
+#
+# Usage:
+#
+# ```yaml
+# on:
+#   pull_request:
+#
+# jobs:
+#   security:
+#     name: 'Security'
+#     uses: verkstedt/actions/.github/workflows/security.yaml@v1
+#     permissions:
+#       contents: read
+# ```
+
+on:
+  workflow_call:
+
+jobs:
+  checkov:
+    name: 'Checkov'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkov
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
+        env:
+          CKV_IGNORE_HIDDEN_DIRECTORIES: 'false'
+        with:
+          framework: >-
+            ansible
+            arm
+            bicep
+            cloudformation
+            dockerfile
+            helm
+            kubernetes
+            kustomize
+            serverless
+            terraform
+            terraform_json
+            secrets
+          # By default only some of the file types are checked for secrets
+          enable_secrets_scan_all_files: true
+          output_format: cli
+          # Show only failed checks
+          quiet: true
+          # Do not print code, since it can contain secrets
+          compact: true
+
+  dependency-review:
+    name: 'Dependency review'
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    steps:
+      - name: Check for GitHub Code Security license
+        id: code-security
+        if: github.event.repository.private
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          # Compare a commit with itself, since only the status matters
+          if
+            error="$(
+              gh api -X GET --silent \
+                "repos/$REPO/dependency-graph/compare/$BASE_SHA...$BASE_SHA" \
+                2>&1
+            )"
+          then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif
+            printf '%s' "$error" | grep -q 'HTTP 403' \
+              && ! printf '%s' "$error" | grep -qi 'rate limit'
+          then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            printf "::notice::GitHub Code Security not available, using OSV-Scanner.\n"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$error" >&2
+            printf "::warning::Failed to check for GitHub Code Security license, using OSV-Scanner.\n"
+          fi
+
+      - name: Dependency review
+        if: >
+          github.event.repository.private == false
+          || steps.code-security.outputs.available == 'true'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # By default only runtime dependencies are checked
+          fail-on-scopes: runtime, development, unknown
+          # Licenses are covered by the check-licenses action
+          license-check: false
+
+      - name: Checkout
+        if: steps.code-security.outputs.available == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Merge commit and its parents, first one being the target branch
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Prepare OSV-Scanner script
+        if: steps.code-security.outputs.available == 'false'
+        shell: bash
+        run: |
+          # Used as an entrypoint of the action, because on its own it
+          # doesn’t tell if some of the files failed to scan
+          cat > "$RUNNER_TEMP/osv-scan.sh" <<'EOF'
+          status=0
+          osv-scanner \
+            --format=json \
+            --output-file="$OUTPUT_FILE" \
+            --verbosity=error \
+            --recursive \
+            --allow-no-lockfiles \
+            ./ 2> /tmp/osv-errors.txt || status=$?
+          cat /tmp/osv-errors.txt >&2
+
+          # Status 1 means it found something, but it’s also used when
+          # additionally some of the files failed to scan
+          if [ "$status" -gt 1 ] || [ -s /tmp/osv-errors.txt ]
+          then
+            printf "::error::OSV-Scanner failed to scan some of the files. See the log of this step.\n"
+            exit 69 # EX_UNAVAILABLE
+          fi
+          EOF
+
+      - name: OSV-Scanner (PR)
+        if: steps.code-security.outputs.available == 'false'
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        env:
+          OUTPUT_FILE: osv-pr.json
+        with:
+          entrypoint: bash
+          scan-args: /github/runner_temp/osv-scan.sh
+
+      - name: Switch to target branch
+        if: steps.code-security.outputs.available == 'false'
+        shell: bash
+        run: git checkout --quiet HEAD^1
+
+      - name: OSV-Scanner (target branch)
+        if: steps.code-security.outputs.available == 'false'
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        env:
+          OUTPUT_FILE: osv-target-branch.json
+        with:
+          entrypoint: bash
+          scan-args: /github/runner_temp/osv-scan.sh
+
+      - name: Check if OSV-Scanner created reports
+        if: steps.code-security.outputs.available == 'false'
+        shell: bash
+        run: |
+          # Reporter treats a missing report as one without vulnerabilities
+          for file in osv-target-branch.json osv-pr.json
+          do
+            if [ ! -f "$file" ]
+            then
+              printf "::error::OSV-Scanner did not create %s.\n" "$file"
+              exit 69 # EX_UNAVAILABLE
+            fi
+          done
+
+      - name: Report vulnerabilities added in the PR
+        if: steps.code-security.outputs.available == 'false'
+        uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --old=osv-target-branch.json
+            --new=osv-pr.json
+            --gh-annotations=true
+            --fail-on-vuln=true
