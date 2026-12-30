@@ -25,7 +25,7 @@
     "lint": "npm-run-all --print-label 'lint:*'",
     "lint:js": "eslint .",
     "lint:ts": "tsc",
-    "lint:actions": "docker run --rm -v .:/repo --workdir /repo rhysd/actionlint:latest -color",
+    "lint:actions": "command -v shellcheck >/dev/null || { echo 'ShellCheck is not installed, see https://www.shellcheck.net' >&2; exit 69; }; actionlint",
     "build": "npm run build --workspaces --if-present"
   },
   "dependencies": {
@@ -38,6 +38,7 @@
     "slackify-markdown": "^5.0.0"
   },
   "devDependencies": {
+    "@kjanat/actionlint": "^1.17.1",
     "@types/node": "^26 <=26.12.1",
     "@vercel/ncc": "^0.45.0",
     "@verkstedt/lint": "^11.1.3",

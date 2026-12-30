@@ -1,5 +1,0 @@
-paths:
-  .github/workflows/vulnerabilities.yaml:
-    ignore:
-      # actionlint doesn’t know this permission
-      - 'unknown permission scope "vulnerability-alerts"'

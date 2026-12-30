@@ -6,6 +6,7 @@ name: 'Jira integration'
 # https://github.com/verkstedt/.github/blob/main/workflow-templates/jira.yaml
 # with these modifications:
 # - Uses local reusable workflow (`./.github/workflows/jira.yaml`).
+# - `cache-mode` added.
 
 on:
   pull_request_target:
@@ -16,6 +17,8 @@ on:
       - reopened
       - ready_for_review
       - converted_to_draft
+
+cache-mode: none
 
 jobs:
   jira:
