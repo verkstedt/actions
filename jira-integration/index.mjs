@@ -13,11 +13,9 @@ const {
   context,
   context: { payload },
 } = github;
-const pr = payload.pull_request ?? payload.issue;
+const pr = payload.pull_request;
 
 const githubToken = core.getInput('github-token');
-const githubRequireKeywordPrefix =
-  core.getInput('github-require-keyword-prefix') !== 'false';
 
 const jiraDomainInput = core.getInput('jira-domain', { required: true });
 const jiraUser = core.getInput('jira-user', { required: true });
@@ -86,10 +84,14 @@ const jiraAgileApiBaseUrl = new URL(
 const jiraAgileApi = createJiraClient(jiraAgileApiBaseUrl);
 
 const octokit = github.getOctokit(githubToken);
-const repoOwner = (payload.organization ?? payload.repository.owner).login;
-const issueNumber = (payload.pull_request ?? payload.issue).number;
 
 const tipCommentMarker = '<!-- JIRA_INTEGRATION_NAG -->';
+
+/**
+ * PR authors trusted to decide which Jira issues get moved. Anyone can
+ * open a PR on a public repository.
+ */
+const trustedAuthorAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /**
  * GitHub data
@@ -158,21 +160,11 @@ const keywords = [
 ];
 
 /**
- * @param {string} prBody
- * @param {Array<PullRequestComment>} comments
+ * @param {string | null} prBody
  * @return {Array<IssueKey>}
  */
-function extractResolvedIssueKeys(prBody, comments) {
-  const text = [
-    prBody,
-    ...comments
-      .filter((comment) => !comment.isMinimized)
-      .map((comment) => comment.body),
-  ].join('\0');
-
-  const keywordsRegExp = githubRequireKeywordPrefix
-    ? `(?:${keywords.join('|')})\\s+`
-    : '';
+function extractResolvedIssueKeys(prBody) {
+  const keywordsRegExp = `(?:${keywords.join('|')})\\s+`;
   // Warning:
   // It’s extremely important for this regexp to match only simple
   // jira keys as extracted keys will be used in JQL queries.
@@ -181,7 +173,7 @@ function extractResolvedIssueKeys(prBody, comments) {
   const closesRegExp = `${keywordsRegExp}<?${urlRegExp}>?(?:\\s*,\\s*<?${urlRegExp}>?)*`;
 
   // Find all “Closes URL, URL…”
-  const matches = text.match(new RegExp(closesRegExp, 'gi')) ?? [];
+  const matches = (prBody ?? '').match(new RegExp(closesRegExp, 'gi')) ?? [];
 
   return [
     ...new Set(
@@ -207,18 +199,10 @@ async function getPullRequestComments() {
   const query = `
     query ($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
       repository(owner: $owner, name: $repo) {
-        issueOrPullRequest(number: $number) {
-          ... on Issue {
-            comments(first: 100, after: $cursor) {
-              nodes { id body isMinimized }
-              pageInfo { hasNextPage endCursor }
-            }
-          }
-          ... on PullRequest {
-            comments(first: 100, after: $cursor) {
-              nodes { id body isMinimized }
-              pageInfo { hasNextPage endCursor }
-            }
+        pullRequest(number: $number) {
+          comments(first: 100, after: $cursor) {
+            nodes { id body isMinimized }
+            pageInfo { hasNextPage endCursor }
           }
         }
       }
@@ -230,12 +214,12 @@ async function getPullRequestComments() {
   let hasNextPage = true;
   while (hasNextPage) {
     const result = await octokit.graphql(query, {
-      owner: repoOwner,
-      repo: payload.repository.name,
-      number: issueNumber,
+      owner: context.repo.owner,
+      repo: context.repo.repo,
+      number: pr.number,
       cursor,
     });
-    const page = result.repository.issueOrPullRequest.comments;
+    const page = result.repository.pullRequest.comments;
     comments.push(...page.nodes);
     hasNextPage = page.pageInfo.hasNextPage;
     cursor = page.pageInfo.endCursor;
@@ -290,9 +274,8 @@ async function postTipCommentLinkJiraIssue(tipComments) {
         const body = `${tipCommentMarker}\n> [!TIP]\n> Include “${keyword} <var>JIRA_ISSUE_URL</var>” in the PR body to associate it with an issue.`;
 
         await octokit.rest.issues.createComment({
+          ...context.repo,
           issue_number: pr.number,
-          owner: repoOwner,
-          repo: payload.repository.name,
           body,
         });
       }
@@ -447,12 +430,19 @@ async function transitionIssues(issueKeys, newStatusNames) {
 /* eslint complexity: ["error", 20] -- TODO Refactor */
 async function main() {
   try {
+    if (!trustedAuthorAssociations.has(pr.author_association)) {
+      core.info(
+        `Skipping: PR author ${pr.user.login} is ${pr.author_association}, not one of ${[...trustedAuthorAssociations].join(', ')}`,
+      );
+      return;
+    }
+
     const comments = await getPullRequestComments();
     const tipComments = comments.filter(
       (comment) =>
         !comment.isMinimized && comment.body.includes(tipCommentMarker),
     );
-    const issueIds = extractResolvedIssueKeys(pr.body, comments);
+    const issueIds = extractResolvedIssueKeys(pr.body);
 
     if (!issueIds.length) {
       core.info('Could not find issue IDs');
@@ -491,7 +481,7 @@ async function main() {
       } else {
         await transitionIssues(issueIds, jiraStatusPrReady.split('|'));
       }
-    } else if (pr.state === 'closed') {
+    } else if (pr.merged) {
       if (!jiraStatusPrMerged) {
         core.info(
           'No merged PR status name provided, skipping transitioning issues',
@@ -507,7 +497,7 @@ async function main() {
         type = 'draft';
       }
       core.info(
-        `Skipping transitioning the issues: pr.state=${pr.state}, ${type}`,
+        `Skipping transitioning the issues: pr.state=${pr.state}, pr.merged=${pr.merged}, ${type}`,
       );
     }
   } catch (error) {
