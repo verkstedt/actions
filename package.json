@@ -42,7 +42,7 @@
     "@vercel/ncc": "^0.45.0",
     "@verkstedt/lint": "^11.1.3",
     "eslint": "^10.14.0",
-    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-import-resolver-typescript": "^4.4.6",
     "jiti": "^2.7.0",
     "npm-run-all2": "^9.0.4",
     "prettier": "^3.9.10",
