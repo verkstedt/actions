@@ -33,7 +33,7 @@
     "@actions/github": "^9.1.1",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/exec": "^7.1.0",
-    "@semantic-release/git": "^11.0.1",
+    "@semantic-release/git": "^12.0.0",
     "semantic-release": "^25.0.9",
     "slackify-markdown": "^5.0.0"
   },
